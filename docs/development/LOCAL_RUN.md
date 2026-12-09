@@ -94,3 +94,19 @@ Mở <http://localhost:5173/login>. Đăng nhập ở chế độ preview chỉ 
 ## Trạng thái và giới hạn
 
 Docker local dùng một MongoDB replica set node, phù hợp phát triển/demo, không phải high availability hay production. Generation/cloud live chưa được xác minh trong hướng dẫn này. Không có thao tác nào ở đây yêu cầu commit `.env` hoặc gửi credential ra ngoài.
+
+
+## Thử tạo video Gemini tại máy
+
+Chỉ bật trong development. Model video Gemini có thể yêu cầu thanh toán; xem giá và quyền truy cập trước khi dùng. Không đưa key vào Git hoặc frontend.
+
+- Docker Compose: thêm `GEMINI_VIDEO_API_KEY=<key của bạn>` vào `.env` thư mục gốc, rồi chạy `docker compose up -d --build backend`. Model mặc định `gemini-omni-1.2-flash`.
+- Node trực tiếp từ `backend/`: đặt cùng biến trong `backend/.env` và khởi động lại backend.
+- Chọn ảnh, mở **Tạo video AI**, nhập mô tả ở **Tạo video AI từ ảnh**. MP4 chỉ giữ tạm tối đa 30 phút trong bộ nhớ backend; tải về trước khi hết hạn hoặc khởi động lại.
+- Nút **Gợi ý chuyển động** gửi mô tả gốc của ảnh tới Gemini 3.1 Flash-Lite và thay nội dung ô mô tả; người dùng có thể sửa trước khi tạo video. Kiểm tra quyền model và hạn mức/tính phí của tài khoản Google cho cả hai model.
+- Nếu mất kết nối sau khi gửi, kiểm tra Google AI Studio trước khi thử lại vì có thể đã phát sinh phí.
+
+
+## Wan 2.2 trên Hugging Face
+
+Điền `HUGGINGFACE_TOKEN` trong file `.env` ở thư mục gốc cho Docker, giữ `GEMINI_VIDEO_API_KEY` cho gợi ý và cấu hình Cloudinary hiện có. Chạy `docker compose up -d --build backend` để áp dụng. Ảnh và prompt được gửi tới Space công khai, quota và hàng đợi phụ thuộc Hugging Face. Video xác nhận lưu thành công được giữ trên Cloudinary và xem lại trong chi tiết ảnh. Nếu lưu không xác nhận được, video chỉ còn tạm trong bộ nhớ tối đa 30 phút; tải về ngay. Không gửi token hoặc `.env` lên Git.
