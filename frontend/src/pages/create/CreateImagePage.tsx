@@ -17,6 +17,7 @@ import { UI_PREVIEW } from "../../services/uiPreview";
 import { useResource } from "../../services/resources";
 import type { ImageRecord, Page, StatsRecord, UsageRecord } from "../../services/resources";
 import type { GenerationRecord } from "../../services/resources";
+import MotionPreview from "../../components/create/MotionPreview";
 
 type GenerationState =
   | "idle"
@@ -493,6 +494,8 @@ export default function CreateImagePage() {
   const usage = useResource<UsageRecord>("/usage/me", usageRefreshKey);
   const stats = useResource<StatsRecord>("/stats/me", usageRefreshKey);
   const recent = useResource<Page<ImageRecord>>("/images?limit=5", usageRefreshKey);
+  const history = useResource<Page<GenerationRecord>>("/generations?limit=8", usageRefreshKey);
+  const [motionImage, setMotionImage] = useState<string | null>(null);
   const promptInput = useRef<HTMLTextAreaElement>(null);
   const pending = useRef<PendingGeneration | null>(null);
   useEffect(() => {
@@ -672,6 +675,20 @@ export default function CreateImagePage() {
         <CreateHero />
         <div className="create-workspace">
           <div className="create-workspace__main">
+          <section className="create-card conversation-intro" aria-labelledby="conversation-heading">
+            <span className="section-eyebrow">KHÔNG GIAN SÁNG TẠO</span>
+            <h2 id="conversation-heading">Ý tưởng của bạn, từng bước thành hình.</h2>
+            <p>Các lần tạo gần đây của bạn được hiển thị bên dưới. Mỗi lần là một yêu cầu riêng trong lịch sử.</p>
+            {history.error && <p role="alert">Không tải được lịch sử gần đây. <button type="button" onClick={history.reload}>Thử lại</button></p>}
+            {history.loading && !history.data && <p role="status">Đang tải lịch sử…</p>}
+            {Boolean(history.data?.items.length) && <details className="conversation-history"><summary>Xem các lần tạo gần đây <span>{history.data?.items.length} yêu cầu</span></summary>{history.data?.items.slice().reverse().map(entry => <article className="conversation-entry" key={entry.id}>
+              <div className="conversation-entry__prompt"><span>Bạn</span><p>{entry.prompt}</p></div>
+              <div className="conversation-entry__response"><span>FLUX STUDIO</span><p>{entry.status === "succeeded" ? "Ảnh đã sẵn sàng" : entry.status === "failed" ? "Không thể hoàn tất yêu cầu" : entry.status === "needs_review" ? "Kết quả cần kiểm tra" : "Đang xử lý yêu cầu"}</p>
+                {entry.imageId && !entry.imageDeleted && <><a href={`/app/images/${entry.imageId}`}><img loading="lazy" src={`/api/v1/images/${entry.imageId}/content`} alt={entry.prompt} /></a><button type="button" className="studio-button studio-button--subtle" onClick={() => setMotionImage(entry.imageId)}>Tạo ảnh động</button></>}
+                {entry.imageDeleted && <p>Ảnh đã xóa khỏi thư viện.</p>}
+              </div>
+            </article>)}</details>}
+          </section>
           <PromptEditor
             aspectRatio={aspectRatio} onAspectRatio={setAspectRatio}
             state={state} onGenerate={() => { void generate(); }}
@@ -719,6 +736,7 @@ export default function CreateImagePage() {
               >
                 Tạo ảnh mới
               </button>
+              <button type="button" className="studio-button studio-button--subtle" onClick={() => setMotionImage(job.imageId)}>Tạo ảnh động</button>
             </div>
           </section>
         ) : (
@@ -737,7 +755,7 @@ export default function CreateImagePage() {
         )}
         {!recent.error && recent.data && recent.data.items.length > 0 && <section className="create-card create-recent-images" aria-labelledby="recent-images-title">
           <div className="create-card__heading create-recent-images__heading"><div><span className="create-card__icon"><Icon name="image" size={17} /></span><h2 id="recent-images-title">Ảnh gần đây</h2></div><a className="create-side-link" href="/app/library">Xem tất cả</a></div>
-          <div className="create-recent-images__grid">{recent.data.items.map(image => <a key={image.id} href={`/app/images/${image.id}`} aria-label={`Xem ảnh: ${image.prompt || image.title}`}><img loading="lazy" src={image.contentUrl} alt={(image.prompt?.trim() || image.title).slice(0, 100)} /></a>)}</div>
+          <div className="create-recent-images__grid">{recent.data.items.map(image => <div className="create-recent-images__item" key={image.id}><a href={`/app/images/${image.id}`} aria-label={`Xem ảnh: ${image.prompt || image.title}`}><img loading="lazy" src={image.contentUrl} alt={(image.prompt?.trim() || image.title).slice(0, 100)} /></a><button type="button" className="studio-button studio-button--subtle" aria-label={`Tạo ảnh động từ ${image.title}`} onClick={() => setMotionImage(image.id)}>Tạo ảnh động</button></div>)}</div>
         </section>}
           </div>
           <div className="create-workspace__side">
@@ -746,6 +764,7 @@ export default function CreateImagePage() {
           </div>
         </div>
       </div>
+      {motionImage && <MotionPreview imageId={motionImage} onClose={() => setMotionImage(null)} />}
     </DashboardLayout>
   );
 }
