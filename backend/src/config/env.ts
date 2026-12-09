@@ -21,6 +21,9 @@ export interface AppConfig {
   sessionCookieSameSite: SameSitePolicy;
   sessionCookieSecure: boolean;
   generationEnabled: boolean;
+  geminiVideoKey?: string;
+  huggingFaceToken?: string;
+  geminiVideoModel: string;
   promptTranslationEnabled: boolean;
   cloudflareAccountId?: string;
   cloudflareApiToken?: string;
@@ -149,6 +152,9 @@ export function validateEnv(source: EnvSource = process.env): AppConfig {
     sessionCookieSameSite: sameSiteRaw as SameSitePolicy,
     sessionCookieSecure,
     generationEnabled, promptTranslationEnabled, storageNamespace,
+    geminiVideoKey: nodeEnv === "development" ? source.GEMINI_VIDEO_API_KEY?.trim() || undefined : undefined,
+    huggingFaceToken: nodeEnv === "development" ? source.HUGGINGFACE_TOKEN?.trim() || undefined : undefined,
+    geminiVideoModel: source.GEMINI_VIDEO_MODEL?.trim() || "gemini-omni-1.2-flash",
     cloudflareAccountId: source.CLOUDFLARE_ACCOUNT_ID?.trim(), cloudflareApiToken: source.CLOUDFLARE_API_TOKEN?.trim(),
     cloudinaryCloudName: source.CLOUDINARY_CLOUD_NAME?.trim() || undefined,
     cloudinaryApiKey: source.CLOUDINARY_API_KEY?.trim() || undefined,
