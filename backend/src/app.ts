@@ -7,10 +7,12 @@ import { AppConfig } from './config/env.js';
 import { AppError } from './errors/app-error.js';
 import { errorHandler } from './middlewares/error-handler.js';
 
-export function createApp(config: Pick<AppConfig, 'frontendOrigin' | 'jwtSecret'> & Partial<AuthConfig>, dependencies: ProductDependencies = {}): Express {
+export function createApp(config: Pick<AppConfig, 'frontendOrigin' | 'jwtSecret'> & Partial<AuthConfig> & { trustProxyHops?: number }, dependencies: ProductDependencies = {}): Express {
   const app = express();
 
   app.disable('x-powered-by');
+  // Behind Caddy (and Vercel) request.ip must come from X-Forwarded-For; trust only the configured hop count.
+  if (config.trustProxyHops) app.set('trust proxy', config.trustProxyHops);
   app.use(helmet());
   app.use(
     cors({
