@@ -60,6 +60,7 @@ Khi triển khai bản build lên hosting cần reverse proxy `/api` tới backe
 - [Cải tiến sau hoàn thành — chưa được triển khai](docs/project/POST_COMPLETION_IMPROVEMENTS.md).
 
 - [Hướng dẫn chạy và cấu hình cloud](docs/development/LOCAL_RUN.md).
+- [Deploy production: Vercel + Azure VM + MongoDB Atlas (đề xuất, chưa nghiệm thu)](docs/development/DEPLOY_PRODUCTION.md).
 - [Baseline kỹ thuật](docs/technical-baseline/README.md).
 - [Contract và giới hạn implementation](docs/technical-baseline/08-IMPLEMENTATION-STATUS.md).
 - [Đổi nhà cung cấp storage](docs/technical-baseline/07-STORAGE-PORTABILITY.md).

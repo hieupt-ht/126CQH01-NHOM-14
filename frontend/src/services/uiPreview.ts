@@ -38,6 +38,11 @@ export function previewResponse(path: string, options: RequestInit): unknown {
   if (method === "GET" && ["/images", "/generations"].includes(route)) {
     return { items: [], nextCursor: null };
   }
+  // Reference/demo preview only: no thread data exists in UI preview, so lists are empty and
+  // nothing is presented as a real generated result. Single-thread reads fall through to the error.
+  if (method === "GET" && (route === "/threads" || /^\/threads\/[^/]+\/generations$/.test(route))) {
+    return { items: [], nextCursor: null };
+  }
   throw new Error(
     "Chế độ xem thử giao diện: thao tác này chưa kết nối DB hoặc dịch vụ tạo và lưu ảnh.",
   );

@@ -32,3 +32,10 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+
+# SSH / private keys
+*.pem
+*.ppk
+*.key
+id_rsa*
+id_ed25519*

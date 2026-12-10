@@ -8,10 +8,14 @@ import {
   DailyUsageModel,
   GenerationModel,
   ImageModel,
-  UserModel,
+  ThreadModel,
 } from "../../models/index.js";
+import { acquireGenerationLocks, reconcileGenerationLocks, releaseGenerationLocks } from "./locks.js";
+import { threadTitleFromPrompt } from "../threads/title.js";
+import { continuationUnavailable, findContinuationImage, loadContinuationReference } from "./continuation.js";
 import { AppError } from "../../errors/app-error.js";
 import type { GenerationDocument } from "../../models/generation.model.js";
+import type { ThreadDocument } from "../../models/thread.model.js";
 import type { NormalizedReferenceImage } from "./reference-image.js";
 import type { ImageProvider } from "../../providers/cloudflare.js";
 import {
@@ -30,13 +34,21 @@ export type GenerationOptions = {
   appLimit: number;
   cooldownMs: number;
   checkpointDir: string;
+  workerConcurrency?: number;
 };
+const threadBusy = () => new AppError(409, "THREAD_BUSY", "Lần tạo trước trong cuộc này chưa xong.");
+// An accept writes its input files before its transaction commits; cleanup must not treat them
+// as orphans while that transaction may still be open.
+const INPUT_FILE_GRACE_MS = 10 * 60 * 1000;
 const TEXT_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 const REFERENCE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
 export class GenerationService {
   private workerId = randomUUID();
-  private running = false;
+  private locksReconciled = false;
   private timer?: ReturnType<typeof setTimeout>;
+  private tickInFlight?: Promise<void>;
+  private stopping = false;
+  private readonly inFlight = new Set<Promise<void>>();
   constructor(
     private provider: ImageProvider,
     private storage: ImageStorage,
@@ -60,7 +72,9 @@ export class GenerationService {
     ]);
   }
   private matchReplay(job: GenerationDocument, fingerprint: string, prompt: string, presentation: Presentation, referenceSha256: string[] | null) {
-    const savedHashes = job.referenceImages?.length ? job.referenceImages.map(image => image.sha256) : job.referenceImage ? [job.referenceImage.sha256] : [];
+    const allHashes = job.referenceImages?.length ? job.referenceImages.map(image => image.sha256) : job.referenceImage ? [job.referenceImage.sha256] : [];
+    // The continuation image is chosen by the server, not sent by the client: compare only attachments.
+    const savedHashes = job.continuedFromImageId ? allHashes.slice(1) : allHashes;
     if (job.requestFingerprint !== fingerprint || job.originalPrompt !== prompt ||
       (job.settings.aspectRatio ?? "auto") !== presentation.aspectRatio ||
       (job.settings.style ?? "none") !== presentation.style ||
@@ -79,11 +93,12 @@ export class GenerationService {
     presentation: Presentation = DEFAULT_PRESENTATION,
     referenceImage?: NormalizedReferenceImage | NormalizedReferenceImage[],
     expectedReferenceSha256?: string | string[],
+    threadId?: Types.ObjectId | null,
   ) {
-    const referenceImages = referenceImage ? (Array.isArray(referenceImage) ? referenceImage : [referenceImage]) : [];
+    const attachedImages = referenceImage ? (Array.isArray(referenceImage) ? referenceImage : [referenceImage]) : [];
     const expectedHashes = expectedReferenceSha256 === undefined ? undefined : Array.isArray(expectedReferenceSha256) ? expectedReferenceSha256 : [expectedReferenceSha256];
-    const referenceSha256 = referenceImages.length ? referenceImages.map(image => image.sha256) : expectedHashes ?? null;
-    if (referenceImages.length > 4 || (expectedHashes && referenceImages.length && JSON.stringify(referenceImages.map(image => image.sha256)) !== JSON.stringify(expectedHashes)))
+    const referenceSha256 = attachedImages.length ? attachedImages.map(image => image.sha256) : expectedHashes ?? null;
+    if (attachedImages.length > 4 || (expectedHashes && attachedImages.length && JSON.stringify(attachedImages.map(image => image.sha256)) !== JSON.stringify(expectedHashes)))
       throw new AppError(400, "INVALID_REFERENCE_IMAGE", "Ảnh tham chiếu không khớp yêu cầu.");
     if (referenceSha256?.some(hash => !/^[a-f0-9]{64}$/.test(hash)))
       throw new AppError(400, "INVALID_REFERENCE_IMAGE", "Ảnh tham chiếu không hợp lệ.");
@@ -91,11 +106,44 @@ export class GenerationService {
     const intent = presentation.aspectRatio === "auto" && presentation.style === "none"
       ? (referenceSha256 ? JSON.stringify([prompt, presentation.aspectRatio, presentation.style, ...(referenceSha256.length === 1 ? [referenceSha256[0]] : [referenceSha256])]) : prompt)
       : JSON.stringify([prompt, presentation.aspectRatio, presentation.style, ...(referenceSha256 ? (referenceSha256.length === 1 ? [referenceSha256[0]] : [referenceSha256]) : [])]);
-    const fingerprint = createHash("sha256").update(intent).digest("hex");
+    // The thread is part of intent only when the caller names one ("new" for an explicit new
+    // thread), so fingerprints of jobs accepted before threads existed stay unchanged.
+    const threadIntent = threadId === undefined ? intent : JSON.stringify([intent, threadId ? String(threadId) : "new"]);
+    const fingerprint = createHash("sha256").update(threadIntent).digest("hex");
     const replay = await GenerationModel.findOne({ userId, requestKey });
     if (replay) return this.matchReplay(replay, fingerprint, prompt, presentation, referenceSha256);
-    if (referenceSha256?.length && !referenceImages.length)
+    if (referenceSha256?.length && !attachedImages.length)
       throw new AppError(400, "REFERENCE_IMAGE_REQUIRED", "Hãy đính kèm lại ảnh để gửi yêu cầu này.");
+    // Continuation image is selected and read before the transaction: a read failure must not
+    // reserve quota, create a job or take a thread lock. The transaction re-checks the thread.
+    let continuedFromImageId: Types.ObjectId | null = null;
+    const referenceImages = [...attachedImages];
+    if (threadId) {
+      const thread = await ThreadModel.findOne({ _id: threadId, userId, hiddenAt: null });
+      if (!thread) throw new AppError(404, "NOT_FOUND", "Không tìm thấy cuộc tạo ảnh.");
+      // A running job would produce a newer image: fail before any storage read or translation.
+      if (thread.activeGenerationId) {
+        // The lock may belong to the first copy of this same request, committed after the replay
+        // lookup above: answer with that job instead of THREAD_BUSY.
+        const committed = await GenerationModel.findOne({ userId, requestKey });
+        if (committed) return this.matchReplay(committed, fingerprint, prompt, presentation, referenceSha256);
+        throw threadBusy();
+      }
+      const continuation = await findContinuationImage(userId, thread);
+      if (continuation) {
+        if (attachedImages.length > 3)
+          throw new AppError(400, "INVALID_REFERENCE_IMAGE", "Cuộc này đã dùng ảnh trước làm tham chiếu; chỉ đính kèm thêm tối đa 3 ảnh.");
+        let storage: ImageStorage;
+        try {
+          storage = this.registry?.forObject(continuation.storage) ?? this.storage;
+        } catch {
+          console.error("Continuation image storage provider is not registered; request rejected before quota reservation.");
+          throw continuationUnavailable();
+        }
+        referenceImages.unshift(await loadContinuationReference(continuation, storage));
+        continuedFromImageId = continuation._id;
+      }
+    }
     let submittedPrompt = prompt;
     if (this.promptTranslationEnabled && containsVietnameseText(prompt)) {
       if (!this.promptTranslator)
@@ -140,29 +188,30 @@ export class GenerationService {
           this.matchReplay(existing, fingerprint, prompt, presentation, referenceSha256);
           return;
         }
-        const user = await UserModel.findOneAndUpdate(
-          {
-            _id: userId,
-            status: "active",
-            activeGenerationId: null,
-            $or: [
-              { lastGenerationAt: null },
-              {
-                lastGenerationAt: {
-                  $lte: new Date(Date.now() - this.options.cooldownMs),
-                },
-              },
-            ],
-          },
-          { $set: { activeGenerationId: id, lastGenerationAt: now } },
-          { session, returnDocument: "after" },
-        );
-        if (!user)
-          throw new AppError(
-            409,
-            "GENERATION_IN_PROGRESS",
-            "Đang có yêu cầu hoặc bạn đang tạo quá nhanh.",
+        let jobThreadId: Types.ObjectId;
+        let lockedThread: ThreadDocument | null = null;
+        if (threadId) {
+          const thread = await ThreadModel.findOne({ _id: threadId, userId, hiddenAt: null }).session(session);
+          if (!thread) throw new AppError(404, "NOT_FOUND", "Không tìm thấy cuộc tạo ảnh.");
+          jobThreadId = thread._id;
+          lockedThread = thread;
+        } else {
+          const [thread] = await ThreadModel.create(
+            [{ userId, title: threadTitleFromPrompt(prompt), lastActivityAt: now }],
+            { session },
           );
+          jobThreadId = thread._id;
+        }
+        await acquireGenerationLocks(
+          { userId, threadId: jobThreadId, generationId: id, now, cooldownMs: this.options.cooldownMs },
+          session,
+        );
+        // Under the thread lock: the image chosen before the transaction must still be the latest,
+        // otherwise a job finished in between and this request would edit an outdated image.
+        if (lockedThread) {
+          const latest = await findContinuationImage(userId, lockedThread, session);
+          if (String(latest?._id ?? null) !== String(continuedFromImageId)) throw threadBusy();
+        }
         for (const [scopeType, scopeId, limit] of [
           ["user", String(userId), this.options.userLimit],
           ["application", "app", this.options.appLimit],
@@ -189,6 +238,8 @@ export class GenerationService {
             {
               _id: id,
               userId,
+              threadId: jobThreadId,
+              continuedFromImageId,
               requestKey,
               requestFingerprint: fingerprint,
               originalPrompt: prompt,
@@ -227,28 +278,65 @@ export class GenerationService {
     return savedJob;
   }
   start() {
-    if (this.timer || this.running) return;
+    if (this.timer || this.tickInFlight) return;
+    this.stopping = false;
     const tick = async () => {
-      this.running = true;
+      if (!this.locksReconciled) {
+        try {
+          await reconcileGenerationLocks();
+          this.locksReconciled = true;
+        } catch {
+          console.error("Generation lock reconciliation failed; claiming waits and retries on the next tick.");
+          return;
+        }
+      }
       try {
-        await this.runOnce();
+        await this.recoverStale();
+        // Refill before cleanup so a cleanup failure never stops queued jobs from being claimed.
+        this.fillSlots();
         await this.cleanup();
       } catch {
         console.error(
           "Worker operation failed; persisted jobs will be reviewed on the next tick.",
         );
-      } finally {
-        this.running = false;
-        if (this.timer) this.timer = setTimeout(tick, 2000);
       }
     };
-    this.timer = setTimeout(tick, 0);
+    const schedule = (delayMs: number) => {
+      this.timer = setTimeout(() => {
+        this.timer = undefined;
+        this.tickInFlight = tick().finally(() => {
+          this.tickInFlight = undefined;
+          if (!this.stopping) schedule(2000);
+        });
+      }, delayMs);
+    };
+    schedule(0);
+  }
+  /** Keep up to workerConcurrency claimAndProcess calls running. Only called after locks are reconciled. */
+  private fillSlots() {
+    const limit = Math.max(1, this.options.workerConcurrency ?? 1);
+    while (!this.stopping && this.inFlight.size < limit) {
+      const run: Promise<void> = this.claimAndProcess()
+        .then((claimed) => {
+          this.inFlight.delete(run);
+          // Refill right away only after real work; an empty queue waits for the next tick.
+          if (claimed) this.fillSlots();
+        })
+        .catch(() => {
+          this.inFlight.delete(run);
+          console.error(
+            "Worker operation failed; persisted jobs will be reviewed on the next tick.",
+          );
+        });
+      this.inFlight.add(run);
+    }
   }
   async stop() {
+    this.stopping = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
-    while (this.running)
-      await new Promise((resolve) => setTimeout(resolve, 50));
+    await this.tickInFlight;
+    while (this.inFlight.size) await Promise.all([...this.inFlight]);
   }
   private async terminal(
     id: Types.ObjectId,
@@ -281,16 +369,17 @@ export class GenerationService {
       );
       if (job) {
         transitioned = true;
-        await UserModel.updateOne(
-          { _id: job.userId, activeGenerationId: id },
-          { $set: { activeGenerationId: null } },
-          { session },
-        );
+        await releaseGenerationLocks(job, session);
       }
     });
     if (transitioned) await this.removeReferenceImage(id);
   }
   async runOnce() {
+    if (await this.recoverStale()) return;
+    await this.claimAndProcess();
+  }
+  /** Finalize one dispatched job whose lease expired as needs_review. Never resends it. */
+  private async recoverStale(): Promise<boolean> {
     const now = new Date();
     // Never resend expired dispatched requests. Claim their lease before finalization.
     const stale = await GenerationModel.findOneAndUpdate(
@@ -310,8 +399,13 @@ export class GenerationService {
         "RESULT_UNCERTAIN",
         "Server bị gián đoạn khi đang gọi AI; không tự tạo lại.",
       );
-      return;
+      return true;
     }
+    return false;
+  }
+  /** Claim one expired saving job or the oldest queued job and process it. Returns whether a job was claimed. */
+  private async claimAndProcess(): Promise<boolean> {
+    const now = new Date();
     const lease = {
       owner: this.workerId,
       expiresAt: new Date(Date.now() + 300000),
@@ -335,7 +429,7 @@ export class GenerationService {
         },
         { sort: { createdAt: 1 }, returnDocument: "after" },
       );
-    if (!job) return;
+    if (!job) return false;
     const path = join(this.options.checkpointDir, String(job._id) + ".bin");
     let dispatchStarted = job.status === "saving";
     const heartbeat = setInterval(() => {
@@ -379,7 +473,7 @@ export class GenerationService {
               ? error.message
               : "Chưa xác định kết quả AI. Không tự tạo lại.",
           );
-          return;
+          return true;
         }
         await writeFile(path + ".tmp", bytes, { mode: 0o600 });
         await rename(path + ".tmp", path);
@@ -482,11 +576,7 @@ export class GenerationService {
           },
           { session },
         );
-        await UserModel.updateOne(
-          { _id: job.userId, activeGenerationId: job._id },
-          { $set: { activeGenerationId: null } },
-          { session },
-        );
+        await releaseGenerationLocks(job, session);
       });
       await unlink(path).catch(() => undefined);
     } catch (error) {
@@ -531,6 +621,7 @@ export class GenerationService {
     } finally {
       clearInterval(heartbeat);
     }
+    return true;
   }
   private async failBeforeDispatch(id: Types.ObjectId) {
     let transitioned = false;
@@ -576,17 +667,18 @@ export class GenerationService {
           { session },
         );
       }
-      await UserModel.updateOne(
-        { _id: job.userId, activeGenerationId: id },
-        { $set: { activeGenerationId: null } },
-        { session },
-      );
+      await releaseGenerationLocks(job, session);
     });
     if (transitioned) await this.removeReferenceImage(id);
   }
   async cleanup() {
     const checkpointFiles = await readdir(this.options.checkpointDir).catch(() => [] as string[]);
-    const inputFiles = checkpointFiles.filter((name) => /^[a-f0-9]{24}\.input(?:\.\d+)?\.png$/i.test(name)).slice(0, 100);
+    const graceStart = Date.now() - INPUT_FILE_GRACE_MS;
+    const inputFiles = checkpointFiles
+      .filter((name) => /^[a-f0-9]{24}\.input(?:\.\d+)?\.png$/i.test(name))
+      // Skip files of ids minted within the grace window: their accept may not have committed yet.
+      .filter((name) => Types.ObjectId.isValid(name.slice(0, 24)) && new Types.ObjectId(name.slice(0, 24)).getTimestamp().getTime() < graceStart)
+      .slice(0, 100);
     const ids = inputFiles.map((file) => new Types.ObjectId(file.slice(0, 24)));
     const activeIds = new Set((await GenerationModel.find({ _id: { $in: ids }, status: { $in: ["queued", "processing"] } }).select("_id")).map((job) => String(job._id)));
     for (const file of inputFiles) {

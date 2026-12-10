@@ -1,0 +1,31 @@
+# HTTPS entry point for the backend API on the VM.
+# Caddy obtains and renews the Let's Encrypt certificate for API_DOMAIN automatically
+# (ports 80 and 443 must be open in the Azure network security group).
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	# Only the API is served here; the web app itself is on Vercel.
+	handle /api/* {
+		# 4 reference images x 10 MiB plus multipart overhead (see backend reference-image.ts).
+		request_body {
+			max_size 42MB
+		}
+		reverse_proxy backend:3000 {
+			# Generation requests can take a while at the provider.
+			transport http {
+				read_timeout 120s
+				write_timeout 120s
+			}
+		}
+	}
+
+	handle {
+		respond "Not found" 404
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

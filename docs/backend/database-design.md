@@ -6,6 +6,26 @@
 
 # Thiết kế MongoDB đề xuất
 
+## Cuộc tạo ảnh — 10/12/2026 (CONFIRMED)
+
+Chủ dự án cho phép mở trước nghiệm thu. Thêm collection thứ 6 `threads` (nay 6 collections: `users`, `sessions`, `generations`, `images`, `dailyUsage`, `threads`).
+
+| Field `threads` | Type | Ràng buộc |
+|---|---|---|
+| `userId` | ObjectId | Bắt buộc, immutable; mọi truy vấn lọc theo user của session |
+| `title` | string | Trim, 1–120; mặc định từ prompt đầu (≤60 code point) hoặc `<tên gốc> (nhánh)` khi tách |
+| `createdAt` | Date | Timestamp tạo |
+| `lastActivityAt` | Date | Cập nhật khi nhận job mới trong cuộc |
+| `activeGenerationId` | ObjectId \| null | Khóa một job chưa xong/cuộc; chỉ accept đặt và chỉ worker (`releaseGenerationLocks`) gỡ cho đúng job đó |
+| `forkedFrom` | `{ threadId, generationId, imageId }` \| null | Cả ba bắt buộc khi có |
+| `seedImageId` | ObjectId \| null | Ảnh khởi đầu của cuộc tách |
+| `hiddenAt` | Date \| null | Ẩn cuộc (DELETE); không đụng khóa, job, ảnh |
+
+Index `threads_user_activity` `{ userId: 1, hiddenAt: 1, lastActivityAt: -1, _id: -1 }`.
+
+Trường mới: `generations.threadId` (ObjectId \| null; null với job trước khi có cuộc), `generations.continuedFromImageId` (ảnh trước server dùng làm ảnh tham chiếu đầu), index `generations_user_thread` `{ userId: 1, threadId: 1, createdAt: -1, _id: -1 }`. `users.activeGenerationCount` (0–3) đếm job chưa xong; giảm cùng transaction khi khóa cuộc của job được gỡ. `users.activeGenerationId` cũ chỉ còn cho job trước khi có cuộc. Không chạy migration: dữ liệu cũ đọc như null/0.
+
+
 ## Avatar theo yêu cầu chủ dự án — 04/11/2026 (CONFIRMED)
 
 `users.avatar` nullable, default null: storage descriptor (provider/accountAlias/

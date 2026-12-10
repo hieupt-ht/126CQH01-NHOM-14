@@ -9,6 +9,7 @@ import "./HistoryPage.css";
 import "../library/LibraryPage.css";
 import { imageDetailHref, useListNavigation, useRestoreListScroll } from "../../services/listNavigation";
 import { trapDialogFocus } from "../../components/ui/dialogFocus";
+const threadHref = (threadId: string) => "/app/create/" + encodeURIComponent(threadId);
 const labels = {
   queued: "Đang chờ",
   processing: "Đang tạo",
@@ -116,12 +117,22 @@ export default function HistoryPage() {
                       </td>
                       <td>{new Date(job.createdAt).toLocaleString("vi-VN")}</td>
                       <td>
-                        <button
-                          className="history-row-action"
-                          onClick={() => selectJob(job.id)}
-                        >
-                          Chi tiết
-                        </button>
+                        <div className="history-row-actions">
+                          <button
+                            className="history-row-action"
+                            onClick={() => selectJob(job.id)}
+                          >
+                            Chi tiết
+                          </button>
+                          {job.threadId && (
+                            <a
+                              className="history-row-action"
+                              href={threadHref(job.threadId)}
+                            >
+                              Mở trong cuộc
+                            </a>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -153,6 +164,14 @@ export default function HistoryPage() {
                         onClick={(event) => { event.currentTarget.href = imageDetailHref(job.imageId!); }}
                       >
                         Xem ảnh
+                      </a>
+                    )}
+                    {job.threadId && (
+                      <a
+                        className="studio-button studio-button--subtle"
+                        href={threadHref(job.threadId)}
+                      >
+                        Mở trong cuộc
                       </a>
                     )}
                     {["queued", "processing", "saving"].includes(
@@ -309,6 +328,14 @@ function HistoryDetail({ id, onClose }: { id: string; onClose: () => void }) {
                   Xem ảnh
                 </a>
               )
+            )}
+            {job.threadId && (
+              <a
+                className="studio-button studio-button--subtle"
+                href={threadHref(job.threadId)}
+              >
+                Mở trong cuộc
+              </a>
             )}
             {["queued", "processing", "saving"].includes(job.status) && (
               <a

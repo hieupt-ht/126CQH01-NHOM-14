@@ -26,6 +26,7 @@ export async function submitGeneration({
   aspectRatio,
   style,
   referenceImage,
+  threadId,
   pending,
   onPendingChange,
 }: {
@@ -34,19 +35,23 @@ export async function submitGeneration({
   aspectRatio: AspectRatio;
   style: ImageStyle;
   referenceImage: File[];
+  threadId: string | null;
   pending: PendingGeneration | null;
   onPendingChange: (value: PendingGeneration | null) => void;
 }) {
   const referenceHashes = referenceImage.length
     ? await Promise.all(referenceImage.map(referenceImageSha256))
     : pending?.referenceImageSha256;
+  if (pending && pending.threadId !== threadId)
+    throw new Error("Yêu cầu đang khôi phục thuộc một cuộc khác.");
   if (pending?.referenceImageSha256 && referenceImage.length &&
       JSON.stringify(pending.referenceImageSha256) !== JSON.stringify(referenceHashes))
     throw new Error("Ảnh tham chiếu không khớp yêu cầu đang khôi phục.");
 
-  const request = pending ?? {
+  const request: PendingGeneration = pending ?? {
     key: crypto.randomUUID(),
     prompt,
+    threadId,
     aspectRatio,
     style,
     ...(referenceHashes?.length ? { referenceImageSha256: referenceHashes } : {}),
@@ -64,6 +69,7 @@ export async function submitGeneration({
     form.set("prompt", request.prompt);
     form.set("aspectRatio", request.aspectRatio ?? "auto");
     form.set("style", request.style ?? "none");
+    if (request.threadId !== null) form.set("threadId", request.threadId);
     referenceImage.forEach((file, index) => {
       form.append("referenceImageSha256", referenceHashes[index]);
       form.append("referenceImage", file, file.name || `reference-image-${index + 1}`);
@@ -74,6 +80,7 @@ export async function submitGeneration({
       prompt: request.prompt,
       aspectRatio: request.aspectRatio ?? "auto",
       style: request.style ?? "none",
+      ...(request.threadId !== null ? { threadId: request.threadId } : {}),
       ...(referenceHashes?.length ? { referenceImageSha256: referenceHashes } : {}),
     });
   }
@@ -84,7 +91,7 @@ export async function submitGeneration({
       headers: { "Idempotency-Key": request.key },
       body,
     });
-    clearPending(userId);
+    clearPending(userId, request.threadId);
     onPendingChange(null);
     return job;
   } catch (error) {
@@ -93,7 +100,7 @@ export async function submitGeneration({
       error.code !== "REFERENCE_IMAGE_REQUIRED" &&
       ((error.status >= 400 && error.status < 500) || error.code === "GENERATION_NOT_CONFIGURED")
     ) {
-      clearPending(userId);
+      clearPending(userId, request.threadId);
       onPendingChange(null);
     }
     throw error;
