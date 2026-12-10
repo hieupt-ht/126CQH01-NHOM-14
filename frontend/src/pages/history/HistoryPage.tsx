@@ -9,6 +9,7 @@ import "./HistoryPage.css";
 import "../library/LibraryPage.css";
 import { imageDetailHref, useListNavigation, useRestoreListScroll } from "../../services/listNavigation";
 import { trapDialogFocus } from "../../components/ui/dialogFocus";
+const threadHref = (threadId: string) => "/app/create/" + encodeURIComponent(threadId);
 const labels = {
   queued: "Đang chờ",
   processing: "Đang tạo",
@@ -122,6 +123,14 @@ export default function HistoryPage() {
                         >
                           Chi tiết
                         </button>
+                        {job.threadId && (
+                          <a
+                            className="history-row-action history-row-action--thread"
+                            href={threadHref(job.threadId)}
+                          >
+                            Mở trong cuộc
+                          </a>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -146,6 +155,14 @@ export default function HistoryPage() {
                     <p>Ảnh đã xóa khỏi thư viện, lịch sử vẫn được giữ.</p>
                   )}
                   <div className="detail-actions">
+                    {job.threadId && (
+                      <a
+                        className="studio-button studio-button--subtle"
+                        href={threadHref(job.threadId)}
+                      >
+                        Mở trong cuộc
+                      </a>
+                    )}
                     {job.imageId && !job.imageDeleted && (
                       <a
                         className="studio-button studio-button--subtle"
@@ -309,6 +326,14 @@ function HistoryDetail({ id, onClose }: { id: string; onClose: () => void }) {
                   Xem ảnh
                 </a>
               )
+            )}
+            {job.threadId && (
+              <a
+                className="studio-button studio-button--subtle"
+                href={threadHref(job.threadId)}
+              >
+                Mở trong cuộc
+              </a>
             )}
             {["queued", "processing", "saving"].includes(job.status) && (
               <a
