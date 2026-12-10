@@ -1,318 +1,58 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type RefObject } from "react";
-import { aspectOptions, styleOptions, type AspectRatio, type ImageStyle } from "../../domain/generationOptions";
-import StylePicker, { StyleArtwork } from "../../components/create/StylePicker";
+import { useEffect, useRef, useState } from "react";
+import type { AspectRatio, ImageStyle } from "../../domain/generationOptions";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import Icon from "../../components/ui/Icon";
-import StudioHero from "../../components/dashboard/StudioHero";
-import { MAX_PROMPT_LENGTH, validatePrompt } from "../../domain/prompt";
+import PromptEditor from "../../components/create/PromptEditor";
+import ThreadSidebar from "../../components/create/ThreadSidebar";
+import ThreadTimeline from "../../components/create/ThreadTimeline";
+import { validatePrompt } from "../../domain/prompt";
 import "./CreateImagePage.css";
-import {
-  restorePending,
-  clearPending,
-  type PendingGeneration,
-} from "../../services/pendingGeneration";
+import "../../components/create/ChatCreate.css";
+import { restorePending, clearPending, type PendingGeneration } from "../../services/pendingGeneration";
 import { api, ApiError, type UserProfile } from "../../services/api";
-import { MAX_REFERENCE_IMAGES, REFERENCE_IMAGE_TYPES, referenceImageSha256, submitGeneration, validateReferenceImage } from "../../services/generationSubmission";
+import { MAX_REFERENCE_IMAGES, referenceImageSha256, submitGeneration, validateReferenceImage } from "../../services/generationSubmission";
 import { UI_PREVIEW } from "../../services/uiPreview";
 import { useResource } from "../../services/resources";
-import type { ImageRecord, Page, StatsRecord, UsageRecord } from "../../services/resources";
-import type { GenerationRecord } from "../../services/resources";
+import type { GenerationRecord, StatsRecord, UsageRecord } from "../../services/resources";
+import { forkThread, hideThread, renameThread } from "../../services/threads";
+import { useThreadList } from "../../hooks/useThreadList";
+import { isUnfinished, useThreadTimeline } from "../../hooks/useThreadTimeline";
 
-type GenerationState =
-  | "idle"
-  | "submitting"
-  | "queued"
-  | "processing"
-  | "saving"
-  | "succeeded"
-  | "failed"
-  | "needs_review"
-  | "preview"
-  | "not_found"
-  | "status_error";
+/** With a continuation image the server takes it as the first reference, leaving three slots. */
+const MAX_ATTACHMENTS_WHEN_CONTINUING = MAX_REFERENCE_IMAGES - 1;
+const DEFAULT_API_MESSAGE = "Không thể xử lý yêu cầu.";
+const submitErrorFallback: Record<string, string> = {
+  THREAD_BUSY: "Lần tạo trước trong cuộc này chưa xong. Hãy chờ xong rồi gửi tiếp.",
+  TOO_MANY_ACTIVE_GENERATIONS: "Bạn đang có 3 lần tạo chưa xong. Hãy chờ một lần xong rồi gửi lại.",
+  GENERATION_IN_PROGRESS: "Bạn đang gửi quá nhanh. Chờ vài giây rồi thử lại.",
+  CONTINUATION_IMAGE_UNAVAILABLE: "Chưa đọc được ảnh trước để sửa tiếp. Hãy thử lại, hoặc mở cuộc mới.",
+};
 
-function CreateHero() {
-  return (
-    <StudioHero id="create-page-title" eyebrow="AI IMAGE STUDIO" title={<>
-          Biến ý tưởng của bạn
-          <br />
-          <span>thành hình ảnh.</span>
-        </>} description={<>
-          Mô tả điều bạn đang hình dung. FLUX STUDIO sẽ giúp bạn bắt đầu từ một
-          khung hình đầy cảm hứng.
-        </>} />
-  );
+function submitErrorMessage(reason: unknown) {
+  if (reason instanceof ApiError) {
+    const fallback = submitErrorFallback[reason.code];
+    if (fallback) return reason.message && reason.message !== DEFAULT_API_MESSAGE ? reason.message : fallback;
+  }
+  return reason instanceof Error ? reason.message : "Không gửi được yêu cầu.";
 }
 
-function PromptEditor({
-  prompt,
-  onPrompt,
-  inputRef,
-  error,
-  locked,
-  style, onStyle,
-  aspectRatio, onAspectRatio, state, onGenerate, disabled,
-  referenceImage, onAttachImage, onRemoveImage, canAttachImage, referenceRecovery,
-}: {
-  prompt: string;
-  onPrompt: (value: string) => void;
-  inputRef: RefObject<HTMLTextAreaElement | null>;
-  error: string;
-  locked: boolean;
-  style: ImageStyle;
-  onStyle: (value: ImageStyle) => void;
-  aspectRatio: AspectRatio;
-  onAspectRatio: (value: AspectRatio) => void;
-  state: GenerationState;
-  onGenerate: () => void;
-  disabled: boolean;
-  referenceImage: File[];
-  onAttachImage: (files: File[]) => void;
-  onRemoveImage: (index: number) => void;
-  canAttachImage: boolean;
-  referenceRecovery: boolean;
-}) {
-  const [picker, setPicker] = useState<"style" | "ratio" | null>(null);
-  const composer = useRef<HTMLElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const styleTrigger = useRef<HTMLButtonElement>(null);
-  const ratioTrigger = useRef<HTMLButtonElement>(null);
-  const imageInput = useRef<HTMLInputElement>(null);
-  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
-  useEffect(() => {
-    const urls = referenceImage.map(file => URL.createObjectURL(file));
-    setPreviewUrls(urls);
-    return () => urls.forEach(URL.revokeObjectURL);
-  }, [referenceImage]);
-  const capturePastedImage = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const images = Array.from(event.clipboardData.items)
-      .filter((item) => item.kind === "file" && REFERENCE_IMAGE_TYPES.includes(item.type))
-      .map(item => item.getAsFile()).filter((file): file is File => Boolean(file));
-    if (!images.length) return;
-    event.preventDefault();
-    onAttachImage(images);
-  };
-  const busy = ["queued", "processing", "saving"].includes(state);
-  const closePicker = () => {
-    setPicker(null);
-    (picker === "style" ? styleTrigger : ratioTrigger).current?.focus();
-  };
-  useEffect(() => {
-    if (!picker || locked) { setPicker(null); return; }
-    const host = composer.current;
-    const pickerPanel = panel.current;
-    if (!host || !pickerPanel) return;
-    const viewport = window.visualViewport;
-    const viewportEdges = () => ({
-      top: Math.max(viewport?.offsetTop ?? 0, document.querySelector(".studio-topbar")?.getBoundingClientRect().bottom ?? 0) + 12,
-      bottom: (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) - 12,
-    });
-    const fitPanel = () => {
-      const edges = viewportEdges();
-      const otherHeight = host.getBoundingClientRect().height - pickerPanel.getBoundingClientRect().height;
-      // Reserve space for the prompt and toolbar; scroll only the choices when needed.
-      const height = Math.min(pickerPanel.scrollHeight + 2, Math.max(160, edges.bottom - edges.top - otherHeight));
-      const maxHeight = `${Math.floor(height)}px`;
-      if (pickerPanel.style.maxHeight !== maxHeight) pickerPanel.style.maxHeight = maxHeight;
-    };
-    const revealComposer = () => {
-      fitPanel();
-      const box = host.getBoundingClientRect();
-      const edges = viewportEdges();
-      if (box.top < edges.top || box.bottom > edges.bottom) {
-        window.scrollBy({ top: box.top - edges.top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-      }
-    };
-    pickerPanel.querySelector<HTMLInputElement>('input:checked')?.focus({ preventScroll: true });
-    const frame = requestAnimationFrame(revealComposer);
-    const observer = new ResizeObserver(fitPanel);
-    observer.observe(host);
-    window.addEventListener("resize", revealComposer);
-    viewport?.addEventListener("resize", revealComposer);
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !composer.current?.contains(event.target)) setPicker(null);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setPicker(null);
-        (picker === "style" ? styleTrigger : ratioTrigger).current?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      window.removeEventListener("resize", revealComposer);
-      viewport?.removeEventListener("resize", revealComposer);
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [picker, locked]);
-  return (
-    <section
-      className="create-card create-prompt"
-      ref={composer}
-      aria-labelledby="prompt-title"
-    >
-      <div className="create-card__heading">
-        <div>
-          <span className="create-card__icon">
-            <Icon name="wand" size={17} />
-          </span>
-          <div>
-            <h2 id="prompt-title">Bạn muốn tạo hình ảnh gì?</h2>
-            <p>
-              Hãy mô tả rõ chủ thể, bối cảnh, ánh sáng hoặc phong cách bạn muốn
-              thử.
-            </p>
-          </div>
-        </div>
-        <span className="create-prompt__count">{prompt.length}/{MAX_PROMPT_LENGTH} ký tự</span>
-      </div>
-        {picker && <div ref={panel} id={picker === "style" ? "create-style-popover" : "create-ratio-popover"} className={`create-picker-popover create-picker-popover--${picker}`} role="region" aria-label={picker === "style" ? "Chọn phong cách" : "Chọn khung hình"}
-          onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); closePicker(); } }}>
-          <div className="create-picker-popover__header"><strong>{picker === "style" ? "Chọn phong cách" : "Tỷ lệ khung hình"}</strong><button type="button" className="studio-icon-button" aria-label="Đóng bảng chọn" onClick={closePicker}><Icon name="close" size={16} /></button></div>
-          {picker === "style" ? <StylePicker value={style} onChange={onStyle} disabled={locked} onCommit={closePicker} /> :
-            <fieldset className="create-ratio-menu" disabled={locked}><legend className="sr-only">Khung hình</legend>
-              {aspectOptions.map(option => <label key={option.value}>
-                <input type="radio" name="aspectRatio" value={option.value} checked={aspectRatio === option.value} onChange={event => { onAspectRatio(option.value); if ((event.nativeEvent as MouseEvent).detail > 0) closePicker(); }} onClick={event => { if (event.detail > 0 && aspectRatio === option.value) closePicker(); }} />
-                <span className="create-ratio-menu__preview" aria-hidden="true"><span className="create-ratio__shape" style={{ aspectRatio: option.ratio, width: option.value === "9:16" ? 26 : option.value === "3:4" ? 34 : 44 }} /></span>
-                <span>{option.value === "auto" ? "Ảnh gốc" : option.value} <small>{option.value === "auto" ? "Tự động" : option.label}</small></span>
-                {aspectRatio === option.value && <Icon name="check" size={15} />}
-              </label>)}
-              <p>Giữ toàn bộ ảnh, thêm viền trắng để vừa tỷ lệ đã chọn.</p>
-            </fieldset>}
-        </div>}
-      <label className="sr-only" htmlFor="create-prompt">
-        Mô tả hình ảnh muốn tạo
-      </label>
-      <div className="create-prompt__input">
-      {style !== "none" && <div className="create-style-chip" aria-label={`Phong cách đã chọn: ${styleOptions.find(option => option.value === style)?.label}`}>
-        <StyleArtwork style={style} />
-        <strong>{styleOptions.find(option => option.value === style)?.label}</strong>
-        <button type="button" aria-label="Bỏ phong cách đã chọn" disabled={locked} onClick={() => onStyle("none")}><Icon name="close" size={14} /></button>
-      </div>}
-      <textarea
-        ref={inputRef}
-        id="create-prompt"
-        value={prompt}
-        readOnly={locked}
-        onChange={(event) => onPrompt(event.target.value)}
-        onPaste={capturePastedImage}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            onGenerate();
-          }
-        }}
-        placeholder="Ví dụ: Một căn phòng tối giản với cửa sổ lớn nhìn ra cực quang, ánh sáng xanh tím dịu..."
-        aria-describedby={error ? "create-prompt-error" : "create-prompt-note"}
-        aria-invalid={Boolean(error)}
-        rows={2}
-      />
-      {referenceImage.length > 0 && (
-        <div className="create-reference-images" aria-label={`${referenceImage.length} ảnh tham chiếu đã chọn`}>
-          {referenceImage.map((file, index) => <div className="create-reference-image" key={`${file.name}-${file.size}-${index}`}>
-            <img src={previewUrls[index]} alt={`Xem trước ảnh tham chiếu ${index + 1}`} />
-            <div><strong>{file.name || "Ảnh đã dán"}</strong><span>{(file.size / 1024 / 1024).toFixed(2)} MiB</span></div>
-            <button type="button" className="studio-icon-button" aria-label={`Bỏ ảnh tham chiếu ${index + 1}`} disabled={!canAttachImage} onClick={() => onRemoveImage(index)}><Icon name="close" size={16} /></button>
-          </div>)}
-        </div>
-      )}
-      {referenceRecovery && !referenceImage.length && (
-        <p className="create-reference-image__recovery" role="status">Yêu cầu trước có ảnh tham chiếu. Hãy chọn hoặc dán lại đúng bộ ảnh để khôi phục nếu yêu cầu chưa được nhận.</p>
-      )}
-      </div>
-      <div className="create-prompt__footer">
-        <div className="create-prompt__tools">
-        <input ref={imageInput} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Chọn ảnh tham chiếu" multiple disabled={!canAttachImage || referenceImage.length >= MAX_REFERENCE_IMAGES} onChange={(event) => { const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ""; if (files.length) onAttachImage(files); }} />
-        <button type="button" className="studio-button studio-button--subtle create-example-button" disabled={!canAttachImage || referenceImage.length >= MAX_REFERENCE_IMAGES} onClick={() => imageInput.current?.click()}><Icon name="image" size={15} />Đính kèm</button>
-        <button ref={styleTrigger} type="button" className="studio-button studio-button--subtle create-example-button" disabled={locked}
-          aria-expanded={picker === "style"} aria-controls="create-style-popover" onClick={() => setPicker(picker === "style" ? null : "style")}>
-          <Icon name="image" size={15} />Phong cách<Icon name="chevron" size={13} />
-        </button>
-        <button ref={ratioTrigger} type="button" className="studio-button studio-button--subtle create-example-button" disabled={locked}
-          aria-expanded={picker === "ratio"} aria-controls="create-ratio-popover" onClick={() => setPicker(picker === "ratio" ? null : "ratio")}>
-          <Icon name="grid" size={15} />Khung hình <span>{aspectRatio === "auto" ? "Gốc" : aspectRatio}</span><Icon name="chevron" size={13} />
-        </button>
-        </div>
-        <button type="button" className="studio-button studio-button--primary create-compose-submit" onClick={onGenerate} disabled={disabled} aria-busy={busy}>
-          {busy ? <span className="create-spinner" aria-hidden="true" /> : <Icon name="sparkles" size={17} />}
-          {busy ? "Đang xử lý…" : "Tạo ảnh"}
-        </button>
-
-      </div>
-      {error ? (
-        <p
-          className="create-message create-message--error"
-          id="create-prompt-error"
-          role="alert"
-        >
-          <Icon name="info" size={15} />
-          {error}
-        </p>
-      ) : (
-        <p className="create-prompt__note" id="create-prompt-note">
-          <Icon name="info" size={14} />
-          {UI_PREVIEW
-            ? "Viết mô tả để xem thử thao tác trên giao diện."
-            : "Mô tả và ảnh đính kèm (nếu có) được gửi đến Cloudflare khi bạn nhấn Tạo ảnh. Ảnh tham chiếu được giữ tạm trên máy chủ trong lúc gửi xử lý."}
-        </p>
-      )}
-    </section>
-  );
-}
-
-function GenerationPanel({
-  usage,
-  model, usageError, usageLoading,
-}: {
-  usage: UsageRecord | null;
-  model: string;
-  usageError: string;
-  usageLoading: boolean;
-}) {
-  const available = !UI_PREVIEW && !usageLoading && !usageError && usage !== null;
+function UsageCard({ usage, error, loading }: { usage: UsageRecord | null; error: string; loading: boolean }) {
+  const available = !UI_PREVIEW && !loading && !error && usage !== null;
   const reset = available && Number.isFinite(Date.parse(usage.resetAt))
     ? new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(usage.resetAt)) : null;
   return (
-    <aside
-      className="create-card create-generation"
-      aria-labelledby="generation-title"
-    >
-      <div className="create-card__heading create-generation__heading">
-        <div>
-          <span className="create-card__icon">
-            <Icon name="sparkles" size={17} />
-          </span>
-          <h2 id="generation-title">Thông tin tạo ảnh</h2>
-        </div>
-        <span className="create-card__label">FLUX</span>
-      </div>
-      <p className="create-generation__intro">
-        Chọn phong cách và khung hình ngay dưới ô mô tả, rồi nhấn Tạo ảnh để bắt đầu.
-      </p>
-      <div className="create-generation__field">
-        <span>Model</span>
-        <div className="create-readonly">
-          <Icon name="bolt" size={16} />
-          <strong>{model}</strong>
-          <span className="create-readonly__dot" />
-        </div>
-      </div>
+    <section className="chat-side-card" aria-labelledby="usage-title">
+      <h2 id="usage-title"><Icon name="sparkles" size={15} />Lượt tạo hôm nay</h2>
       <dl className="usage-card__metrics">
-        <div><dt>Lượt hôm nay</dt><dd>{available ? `${usage.acceptedToday} / ${usage.grantedToday}` : usageLoading ? "Đang tải…" : "Không khả dụng"}</dd></div>
+        <div><dt>Đã nhận</dt><dd>{available ? `${usage.acceptedToday} / ${usage.grantedToday}` : loading ? "Đang tải…" : "Không khả dụng"}</dd></div>
+        <div><dt>Còn có thể dùng</dt><dd>{available ? usage.remainingToday : "—"}</dd></div>
       </dl>
-      {available && usage.grantedToday > 0 ? <progress className="usage-card__progress" max={usage.grantedToday} value={Math.min(usage.acceptedToday, usage.grantedToday)} aria-label="Tỷ lệ lượt đã nhận trong hạn mức cá nhân" /> : <div className="usage-card__progress-placeholder" aria-hidden="true" />}
-      <dl className="usage-card__metrics"><div><dt>Còn có thể dùng</dt><dd>{available ? usage.remainingToday : "—"}</dd></div></dl>
-      <p className="create-side-note">{reset ? `Đặt lại ${reset} (giờ Việt Nam).` : "Chưa có thời điểm đặt lại."}</p>
-      <p className="create-side-note">Lượt đã nhận khác số ảnh thành công. Lượt khả dụng còn phụ thuộc hạn mức chung.</p>
-      {usageError && <p className="create-side-note" role="alert">{usageError}</p>}
+      {available && usage.grantedToday > 0 && <progress className="usage-card__progress" max={usage.grantedToday} value={Math.min(usage.acceptedToday, usage.grantedToday)} aria-label="Tỷ lệ lượt đã nhận trong hạn mức cá nhân" />}
+      <p className="create-side-note">{reset ? `Đặt lại ${reset} (giờ Việt Nam).` : "Chưa có thời điểm đặt lại."} Lượt đã nhận khác số ảnh thành công.</p>
+      {error && <p className="create-side-note" role="alert">{error}</p>}
       {available && !usage.configured && <p className="create-side-note">Dịch vụ tạo ảnh chưa được bật.</p>}
       {available && usage.remainingToday === 0 && <p className="create-side-note" role="status">Hiện không còn lượt khả dụng.</p>}
-    </aside>
+    </section>
   );
 }
 
@@ -320,197 +60,68 @@ function StorageCard({ stats, loading, error }: { stats: StatsRecord | null; loa
   const available = !UI_PREVIEW && !loading && !error && stats !== null;
   const bytes = available ? stats.totals.bytes : 0;
   const size = bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  return <section className="create-card create-generation" aria-labelledby="storage-title">
-    <div className="create-card__heading create-generation__heading"><div><span className="create-card__icon"><Icon name="image" size={17} /></span><h2 id="storage-title">Ảnh đang lưu</h2></div><a className="create-side-link" href="/app/library">Xem thư viện</a></div>
-    <dl className="usage-card__metrics"><div><dt>Số ảnh</dt><dd>{available ? stats.totals.savedImages : "—"}</dd></div><div><dt>Dung lượng</dt><dd>{available ? size : loading ? "Đang tải…" : "Không khả dụng"}</dd></div></dl>
-    {error && <p className="create-side-note" role="alert">{error}</p>}
-    <p className="create-side-note">Dung lượng ảnh trong thư viện, không phải credit dịch vụ hay quota lưu trữ được cấp.</p>
-  </section>;
-}
-
-function StateIcon({ state }: { state: GenerationState }) {
-  if (state === "succeeded") return <Icon name="check" size={18} />;
-  if (state === "failed" || state === "status_error" || state === "not_found")
-    return <Icon name="info" size={18} />;
-  if (state === "needs_review") return <Icon name="history" size={18} />;
-  return <Icon name="sparkles" size={18} />;
-}
-
-function ResultPreview({
-  state,
-  onReusePrompt,
-  onRetryStatus,
-}: {
-  state: GenerationState;
-  onReusePrompt: () => void;
-  onRetryStatus: () => void;
-}) {
-  const copy: Record<
-    GenerationState,
-    { label: string; title: string; body: string }
-  > = {
-    idle: {
-      label: "CHƯA TẠO",
-      title: "Ảnh của bạn sẽ xuất hiện tại đây",
-      body: "Bắt đầu bằng một mô tả cụ thể. Kết quả sẽ được hiển thị trong khu vực này.",
-    },
-    submitting: {
-      label: "ĐANG GỬI",
-      title: "Đang gửi yêu cầu...",
-      body: "Đang gửi yêu cầu tạo ảnh đến máy chủ.",
-    },
-    queued: {
-      label: "QUEUED",
-      title: "Đang chờ xử lý",
-      body: "Yêu cầu đã được lưu, chờ worker xử lý.",
-    },
-    processing: {
-      label: "PROCESSING",
-      title: "Đang tạo ảnh...",
-      body: "Dịch vụ AI đang xử lý mô tả đã gửi.",
-    },
-    saving: {
-      label: "SAVING",
-      title: "Đang lưu ảnh...",
-      body: "Chưa báo hoàn thành cho đến khi backend xác nhận việc lưu ảnh.",
-    },
-    succeeded: {
-      label: "SUCCEEDED",
-      title: "Yêu cầu đã hoàn tất",
-      body: "Mở thư viện để xem ảnh đã lưu.",
-    },
-    failed: {
-      label: "FAILED",
-      title: "Không thể hoàn tất yêu cầu",
-      body: "Yêu cầu thất bại. Xem thông tin lỗi hoặc dùng lại mô tả.",
-    },
-    needs_review: {
-      label: "NEEDS REVIEW",
-      title: "Chưa xác định được kết quả tạo ảnh.",
-      body: "Hãy kiểm tra lịch sử. Không tự động tạo lại yêu cầu.",
-    },
-    status_error: {
-      label: "STATUS ERROR",
-      title: "Không tải được trạng thái",
-      body: "Không đọc được trạng thái. Nhấn tải lại; không tạo job mới.",
-    },
-    preview: {
-      label: "XEM THỬ",
-      title: "Chức năng tạo ảnh sẽ được kết nối sau.",
-      body: "Bạn có thể tiếp tục chỉnh sửa mô tả hoặc chọn ví dụ.",
-    },
-    not_found: {
-      label: "KHÔNG TÌM THẤY",
-      title: "Không tìm thấy yêu cầu tạo ảnh",
-      body: "Mã yêu cầu không hợp lệ hoặc yêu cầu không tồn tại trong tài khoản hiện tại.",
-    },
-  };
-  const current = copy[state];
-  const isProgress =
-    state === "submitting" || state === "queued" || state === "processing" || state === "saving";
   return (
-    <section
-      className={`create-card create-result create-result--${state}`}
-      aria-labelledby="result-heading"
-      aria-live="polite"
-    >
-      <div className="create-card__heading">
-        <div>
-          <span className="create-card__icon">
-            <StateIcon state={state} />
-          </span>
-          <div>
-            <span className="create-card__label">KẾT QUẢ</span>
-            <h2 id="result-heading">Kết quả tạo ảnh</h2>
-          </div>
-        </div>
-        <span className="create-result__state">{current.label}</span>
-      </div>
-      {
-        <div
-          className={`create-result__empty ${state === "idle" || isProgress ? "create-result__empty--aurora" : ""}`}
-        >
-          <span className="create-result__empty-icon">
-            {isProgress ? (
-              <span className="create-spinner" aria-hidden="true" />
-            ) : (
-              <StateIcon state={state} />
-            )}
-          </span>
-          <h3>{isProgress ? "Đang tạo ảnh..." : current.title}</h3>
-          <p>{current.body}</p>
-          {state === "failed" && (
-            <button
-              type="button"
-              className="studio-button studio-button--subtle"
-              onClick={onReusePrompt}
-            >
-              <Icon name="wand" size={15} />
-              Dùng lại mô tả
-            </button>
-          )}
-          {state === "status_error" && (
-            <button
-              type="button"
-              className="studio-button studio-button--subtle"
-              onClick={onRetryStatus}
-            >
-              <Icon name="history" size={15} />
-              Tải lại trạng thái
-            </button>
-          )}
-          {state === "not_found" && (
-            <a
-              className="studio-button studio-button--subtle"
-              href="/app/create"
-            >
-              Về trang tạo ảnh
-            </a>
-          )}
-        </div>
-      }
+    <section className="chat-side-card" aria-labelledby="storage-title">
+      <h2 id="storage-title"><Icon name="image" size={15} />Ảnh đang lưu</h2>
+      <dl className="usage-card__metrics">
+        <div><dt>Số ảnh</dt><dd>{available ? stats.totals.savedImages : "—"}</dd></div>
+        <div><dt>Dung lượng</dt><dd>{available ? size : loading ? "Đang tải…" : "Không khả dụng"}</dd></div>
+      </dl>
+      {error && <p className="create-side-note" role="alert">{error}</p>}
+      <p className="create-side-note">Dung lượng ảnh trong thư viện, không phải quota lưu trữ. <a className="create-side-link" href="/app/library">Xem thư viện</a></p>
     </section>
   );
 }
 
-export default function CreateImagePage() {
+export default function CreateImagePage({ threadId: initialThreadId }: { threadId: string | null }) {
   const profile = useResource<{ user: UserProfile }>("/auth/me");
-  const [prompt, setPrompt] = useState(
-    () => new URLSearchParams(window.location.search).get("prompt") ?? "",
-  );
-  const [state, setState] = useState<GenerationState>("idle");
+  const [threadId, setThreadId] = useState(initialThreadId);
+  const threads = useThreadList();
+  const timeline = useThreadTimeline(threadId);
+  const [prompt, setPrompt] = useState(() => new URLSearchParams(window.location.search).get("prompt") ?? "");
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("auto");
   const [style, setStyle] = useState<ImageStyle>("none");
-  const [job, setJob] = useState<GenerationRecord | null>(null);
-  const [jobId, setJobId] = useState(
-    () => new URLSearchParams(window.location.search).get("job") ?? "",
-  );
   const [promptError, setPromptError] = useState("");
+  const [notice, setNotice] = useState("");
   const [referenceImage, setReferenceImage] = useState<File[]>([]);
   const [posting, setPosting] = useState(false);
-  const [pollAttempt, setPollAttempt] = useState(0);
+  const [forkingId, setForkingId] = useState<string | null>(null);
   const [usageRefreshKey, setUsageRefreshKey] = useState(0);
   const usage = useResource<UsageRecord>("/usage/me", usageRefreshKey);
   const stats = useResource<StatsRecord>("/stats/me", usageRefreshKey);
-  const recent = useResource<Page<ImageRecord>>("/images?limit=5", usageRefreshKey);
   const promptInput = useRef<HTMLTextAreaElement>(null);
   const pending = useRef<PendingGeneration | null>(null);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const drawerButton = useRef<HTMLButtonElement>(null);
+  const [legacyJobId] = useState(() => (initialThreadId ? "" : new URLSearchParams(window.location.search).get("job") ?? ""));
+  const [legacyJobError, setLegacyJobError] = useState("");
+
+  // Older links (`/app/create?job=<id>`) open the job's thread; a read only, never a submit.
+  useEffect(() => {
+    if (!legacyJobId || UI_PREVIEW) return;
+    if (!/^[a-f0-9]{24}$/i.test(legacyJobId)) { setLegacyJobError("Mã yêu cầu không hợp lệ."); return; }
+    let cancelled = false;
+    api<GenerationRecord>("/generations/" + encodeURIComponent(legacyJobId))
+      .then((job) => {
+        if (cancelled) return;
+        if (job.threadId) window.location.replace("/app/create/" + encodeURIComponent(job.threadId));
+        else setLegacyJobError("Yêu cầu này không thuộc cuộc nào đang hiện. Xem kết quả trong Lịch sử.");
+      })
+      .catch(() => { if (!cancelled) setLegacyJobError("Không tìm thấy yêu cầu tạo ảnh trong tài khoản hiện tại."); });
+    return () => { cancelled = true; };
+  }, [legacyJobId]);
+
   useEffect(() => {
     if (UI_PREVIEW) {
-      // Discard only the old preview draft, never a real user's unresolved request.
       pending.current = null;
-      try {
-        clearPending("ui-preview", null);
-      } catch {
-        // Preview works even when sessionStorage is blocked.
-      }
+      try { clearPending("ui-preview", null); } catch { /* Preview works without sessionStorage. */ }
       return;
     }
-    if (!profile.data || jobId) return;
+    if (!profile.data) return;
     try {
-      const saved = restorePending(profile.data.user.id, null);
+      const saved = restorePending(profile.data.user.id, threadId);
+      pending.current = saved;
       if (saved) {
-        pending.current = saved;
         setPrompt(saved.prompt);
         setAspectRatio(saved.aspectRatio ?? "auto");
         setStyle(saved.style ?? "none");
@@ -519,18 +130,40 @@ export default function CreateImagePage() {
           : "Có yêu cầu chưa xác định sau lần gửi trước. Nhấn Tạo ảnh để kiểm tra cùng mã; không tạo mã mới.");
       }
     } catch {
-      setPromptError(
-        "Trình duyệt không cho lưu trạng thái gửi. Hãy cho phép session storage trước khi tạo ảnh.",
-      );
+      setPromptError("Trình duyệt không cho lưu trạng thái gửi. Hãy cho phép session storage trước khi tạo ảnh.");
     }
-  }, [profile.data, jobId]);
-  const active = Boolean(
-    jobId &&
-      state !== "not_found" &&
-      (!job || ["queued", "processing", "saving"].includes(job.status)),
-  );
+  }, [profile.data, threadId]);
+
+  // The thread drawer exists only below 768px; never leave a hidden modal open after a resize.
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 768px)");
+    const close = () => { if (desktop.matches) drawer.current?.close(); };
+    desktop.addEventListener("change", close);
+    return () => desktop.removeEventListener("change", close);
+  }, []);
+
+  // When a job in this thread finishes: reload the FIRST page of threads (ordering moved) and quota.
+  const unfinishedKey = timeline.entries.filter(isUnfinished).map((job) => job.id).join(",");
+  const previousUnfinished = useRef(unfinishedKey);
+  useEffect(() => {
+    const before = previousUnfinished.current.split(",").filter(Boolean);
+    const now = new Set(unfinishedKey.split(",").filter(Boolean));
+    previousUnfinished.current = unfinishedKey;
+    if (before.some((id) => !now.has(id))) {
+      threads.refresh();
+      setUsageRefreshKey((value) => value + 1);
+    }
+  }, [unfinishedKey, threads.refresh]);
+
+  const threadBusy = unfinishedKey !== "";
+  const blocked = timeline.notFound || Boolean(threadId && (timeline.loading || timeline.error && !timeline.thread));
+  const continues = !timeline.notFound && (Boolean(timeline.thread?.coverImageUrl) ||
+    timeline.entries.some((job) => job.status === "succeeded" && job.imageId && !job.imageDeleted) ||
+    Boolean(timeline.thread?.seedImageId && timeline.seedImage && !timeline.seedDeleted));
+  const maxImages = continues ? MAX_ATTACHMENTS_WHEN_CONTINUING : MAX_REFERENCE_IMAGES;
   const referenceRecovery = Boolean(pending.current?.referenceImageSha256?.length && !referenceImage.length);
-  const canAttachImage = !posting && !active && (!pending.current || referenceRecovery);
+  const canAttachImage = !posting && !threadBusy && !blocked && (!pending.current || referenceRecovery);
+
   const attachImage = async (files: File[]) => {
     const combined = [...referenceImage];
     for (const file of files) {
@@ -538,7 +171,12 @@ export default function CreateImagePage() {
       if (validationError) { setPromptError(validationError); return; }
       if (!combined.some(existing => existing.name === file.name && existing.size === file.size && existing.lastModified === file.lastModified)) combined.push(file);
     }
-    if (combined.length > MAX_REFERENCE_IMAGES) { setPromptError(`Chỉ có thể đính kèm tối đa ${MAX_REFERENCE_IMAGES} ảnh.`); return; }
+    if (combined.length > maxImages) {
+      setPromptError(continues
+        ? `Cuộc này sửa tiếp từ ảnh gần nhất nên chỉ đính kèm thêm tối đa ${maxImages} ảnh.`
+        : `Chỉ có thể đính kèm tối đa ${maxImages} ảnh.`);
+      return;
+    }
     try {
       if (pending.current?.referenceImageSha256?.length) {
         const hashes = await Promise.all(combined.map(referenceImageSha256));
@@ -553,55 +191,9 @@ export default function CreateImagePage() {
       setPromptError("Không thể đọc ảnh tham chiếu trong trình duyệt.");
     }
   };
-  useEffect(() => {
-    if (!jobId) return;
-    if (UI_PREVIEW || !/^[a-f0-9]{24}$/i.test(jobId)) {
-      setJob(null);
-      setState("not_found");
-      return;
-    }
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      try {
-        const result = await api<GenerationRecord>(
-          "/generations/" + encodeURIComponent(jobId),
-        );
-        if (cancelled) return;
-        setJob(result);
-        setAspectRatio(result.aspectRatio ?? "auto");
-        setStyle(result.style ?? "none");
-        setState(result.status);
-        setPromptError("");
-        if (["succeeded", "failed", "needs_review"].includes(result.status)) {
-          usage.reload();
-          setUsageRefreshKey((value) => value + 1);
-        }
-        if (["queued", "processing", "saving"].includes(result.status))
-          timer = setTimeout(poll, 3000);
-      } catch (error) {
-        if (cancelled) return;
-        if (error instanceof ApiError && error.status === 404) {
-          setJob(null);
-          setState("not_found");
-          setPromptError("");
-          return;
-        }
-        setState("status_error");
-        setPromptError(
-          error instanceof Error ? error.message : "Không đọc được trạng thái.",
-        );
-        // Retry only status reads. Never create another inference from a polling error.
-      }
-    };
-    void poll();
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [jobId, pollAttempt]);
+
   const generate = async () => {
-    if (posting || active || state === "not_found" || !profile.data) return;
+    if (posting || threadBusy || blocked || !profile.data) return;
     const error = validatePrompt(prompt);
     if (error && !pending.current) {
       setPromptError(error);
@@ -609,143 +201,172 @@ export default function CreateImagePage() {
       return;
     }
     if (UI_PREVIEW) {
-      // No idempotency key, browser pending request, or API call in UI preview.
+      // No idempotency key, browser pending request or API call in UI preview.
       setPromptError("");
-      setState("preview");
+      setNotice("Chế độ xem thử: chức năng tạo ảnh chưa được kết nối, không có yêu cầu nào được gửi.");
       return;
     }
     setPosting(true);
     setPromptError("");
+    setNotice("");
     try {
-      const result = await submitGeneration({
+      const job = await submitGeneration({
         userId: profile.data.user.id,
         prompt,
         aspectRatio,
         style,
         referenceImage,
-        threadId: null,
+        threadId,
         pending: pending.current,
         onPendingChange: (value) => { pending.current = value; },
       });
-      setJob(result);
-      setReferenceImage([]);
-      setJobId(result.id);
-      setState(result.status);
-      setUsageRefreshKey((value) => value + 1);
       pending.current = null;
+      setPrompt("");
+      setReferenceImage([]);
       const url = new URL(window.location.href);
       url.searchParams.delete("prompt");
-      url.searchParams.set("job", result.id);
-      window.history.replaceState(null, "", url);
+      if (threadId === null && job.threadId) {
+        // The new thread now exists: move to its URL without a reload.
+        window.history.replaceState(null, "", "/app/create/" + encodeURIComponent(job.threadId));
+        setThreadId(job.threadId);
+      } else {
+        window.history.replaceState(null, "", url.pathname + url.search);
+        timeline.append(job);
+      }
+      threads.refresh();
+      setUsageRefreshKey((value) => value + 1);
     } catch (reason) {
-      setPromptError(
-        (reason instanceof Error ? reason.message : "Không gửi được yêu cầu.") +
-          (pending.current
-            ? " Nhấn lại để kiểm tra cùng yêu cầu, không tạo mã mới."
-            : ""),
-      );
+      setPromptError(submitErrorMessage(reason) +
+        (pending.current ? " Nhấn lại để kiểm tra cùng yêu cầu, không tạo mã mới." : ""));
     } finally {
       setPosting(false);
     }
   };
-  const reset = () => {
-    if (active) return;
-    setJob(null);
-    setReferenceImage([]);
-    setJobId("");
-    setState("idle");
-    pending.current = null;
-    if (profile.data) clearPending(profile.data.user.id, null);
-    window.history.replaceState(null, "", "/app/create");
-    requestAnimationFrame(() => promptInput.current?.focus());
+
+  const fork = async (generationId: string) => {
+    if (!threadId || forkingId) return;
+    setForkingId(generationId);
+    setNotice("");
+    try {
+      const created = await forkThread(threadId, generationId);
+      window.location.assign("/app/create/" + encodeURIComponent(created.id));
+    } catch (reason) {
+      setNotice(reason instanceof Error ? reason.message : "Không tách được cuộc.");
+      setForkingId(null);
+    }
   };
+
+  const startNew = () => {
+    drawer.current?.close();
+    if (threadId === null) requestAnimationFrame(() => promptInput.current?.focus());
+    else window.location.assign("/app/create");
+  };
+  const rename = async (id: string, title: string) => {
+    threads.upsert(await renameThread(id, title));
+  };
+  const hide = async (id: string) => {
+    await hideThread(id);
+    threads.remove(id);
+    if (id === threadId) window.location.assign("/app/create");
+  };
+
+  const sidebarProps = {
+    threads: threads.threads, activeId: threadId, onNew: startNew, onRename: rename, onHide: hide,
+    loadMore: threads.loadMore, hasMore: threads.hasMore, loading: threads.loading, error: threads.error,
+    footer: <>
+      <UsageCard usage={usage.data} error={usage.error} loading={usage.loading} />
+      <StorageCard stats={stats.data} loading={stats.loading} error={stats.error} />
+    </>,
+  };
+  const title = threads.threads.find((thread) => thread.id === threadId)?.title ?? timeline.thread?.title ?? "Cuộc mới";
+  const lockReason = posting ? "Đang gửi yêu cầu…"
+    : threadBusy ? "Lần tạo trong cuộc này chưa xong. Bạn có thể gửi tiếp khi ảnh đã xong, hoặc tạo ở cuộc khác."
+      : "";
+
   return (
-    <DashboardLayout
-      search=""
-      onSearch={() => undefined}
-      favoritesOnly={false}
-      onFavorites={() => undefined}
-      onCompose={() => promptInput.current?.focus()}
-      activeItem="create"
-      showSearch={false}
-    >
-      <div className="create-page">
-        <CreateHero />
-        <div className="create-workspace">
-          <div className="create-workspace__main">
-          <PromptEditor
-            aspectRatio={aspectRatio} onAspectRatio={setAspectRatio}
-            state={state} onGenerate={() => { void generate(); }}
-            disabled={posting || active || state === "not_found" || !profile.data}
-            style={style} onStyle={setStyle}
-            prompt={prompt}
-            onPrompt={(value) => {
-              setPrompt(value);
-              setPromptError("");
-            }}
-            inputRef={promptInput}
-            error={promptError}
-            locked={posting || active || Boolean(pending.current)}
-            referenceImage={referenceImage}
-            onAttachImage={(file) => { void attachImage(file); }}
-            onRemoveImage={(index) => setReferenceImage(current => current.filter((_, itemIndex) => itemIndex !== index))}
-            canAttachImage={canAttachImage}
-            referenceRecovery={referenceRecovery}
-          />
-        {job?.status === "succeeded" && job.imageId ? (
-          <section className="create-card create-result">
-            <h2>Ảnh đã được lưu</h2>
-            <img
-              className="detail-live-art"
-              src={"/api/v1/images/" + job.imageId + "/content"}
-              alt={job.prompt}
-            />
-            <p>{job.prompt}</p>
-            <div className="create-result__actions">
-              <a
-                className="studio-button studio-button--primary"
-                href={"/app/images/" + job.imageId}
-              >
-                Xem chi tiết
-              </a>
-              <a
-                className="studio-button studio-button--subtle"
-                href={"/api/v1/images/" + job.imageId + "/download"}
-              >
-                Tải ảnh
-              </a>
-              <button
-                className="studio-button studio-button--subtle"
-                onClick={reset}
-              >
-                Tạo ảnh mới
-              </button>
+    <DashboardLayout search="" onSearch={() => undefined} favoritesOnly={false} onFavorites={() => undefined}
+      onCompose={() => promptInput.current?.focus()} activeItem="create" showSearch={false}>
+      <div className="chat-create">
+        <aside className="chat-create__sidebar">
+          <ThreadSidebar {...sidebarProps} idPrefix="thread-side" />
+        </aside>
+        <dialog ref={drawer} className="chat-create__drawer" aria-label="Danh sách cuộc tạo ảnh"
+          onClick={(event) => { if (event.target === event.currentTarget) drawer.current?.close(); }}
+          onClose={() => drawerButton.current?.focus()}>
+          <div className="chat-create__drawer-head">
+            <strong>Các cuộc tạo ảnh</strong>
+            <button type="button" className="studio-icon-button" aria-label="Đóng danh sách cuộc" onClick={() => drawer.current?.close()}>
+              <Icon name="close" size={18} />
+            </button>
+          </div>
+          <ThreadSidebar {...sidebarProps} idPrefix="thread-drawer" />
+        </dialog>
+        <section className="chat-create__main" aria-labelledby="create-page-title">
+          <header className="chat-create__header">
+            <button ref={drawerButton} type="button" className="studio-icon-button chat-create__drawer-toggle"
+              aria-label="Mở danh sách cuộc" onClick={() => drawer.current?.showModal()}>
+              <Icon name="menu" size={18} />
+            </button>
+            <h1 id="create-page-title" title={title}>{title}</h1>
+            {UI_PREVIEW && <span className="create-demo-label"><Icon name="info" size={13} />Xem thử giao diện</span>}
+          </header>
+          {timeline.notFound ? (
+            <div className="chat-state" role="status">
+              <Icon name="info" size={20} />
+              <h2>Không tìm thấy cuộc tạo ảnh</h2>
+              <p>{UI_PREVIEW ? "Chế độ xem thử không có dữ liệu cuộc." : "Cuộc không tồn tại, đã bị ẩn hoặc không thuộc tài khoản hiện tại."}</p>
+              <a className="studio-button studio-button--subtle" href="/app/create">Bắt đầu cuộc mới</a>
             </div>
-          </section>
-        ) : (
-          <ResultPreview
-            state={posting ? "submitting" : state}
-            onReusePrompt={reset}
-            onRetryStatus={() => setPollAttempt((value) => value + 1)}
-          />
-        )}
-        {job?.error && <p role="status">{job.error.message}</p>}
-        {active && (
-          <p role="status">
-            Đang theo dõi yêu cầu: {job?.prompt ?? "Chưa đọc được mô tả"}. Bạn có
-            thể chuyển trang và theo dõi trong lịch sử.
-          </p>
-        )}
-        {!recent.error && recent.data && recent.data.items.length > 0 && <section className="create-card create-recent-images" aria-labelledby="recent-images-title">
-          <div className="create-card__heading create-recent-images__heading"><div><span className="create-card__icon"><Icon name="image" size={17} /></span><h2 id="recent-images-title">Ảnh gần đây</h2></div><a className="create-side-link" href="/app/library">Xem tất cả</a></div>
-          <div className="create-recent-images__grid">{recent.data.items.map(image => <a key={image.id} href={`/app/images/${image.id}`} aria-label={`Xem ảnh: ${image.prompt || image.title}`}><img loading="lazy" src={image.contentUrl} alt={(image.prompt?.trim() || image.title).slice(0, 100)} /></a>)}</div>
-        </section>}
+          ) : timeline.loading ? (
+            <div className="chat-state" role="status"><span className="create-spinner chat-entry__spinner" aria-hidden="true" /><p>Đang tải cuộc…</p></div>
+          ) : timeline.error && !timeline.thread ? (
+            <div className="chat-state" role="alert">
+              <Icon name="info" size={20} /><h2>Không tải được cuộc</h2><p>{timeline.error}</p>
+              <button type="button" className="studio-button studio-button--subtle" onClick={timeline.reload}>Thử lại</button>
+            </div>
+          ) : (
+            <ThreadTimeline key={threadId ?? "new"} entries={timeline.entries} thread={timeline.thread}
+              hasOlder={timeline.hasOlder} loadOlder={timeline.loadOlder} onFork={(id) => { void fork(id); }}
+              forkingId={forkingId} seedImage={timeline.seedImage} seedDeleted={timeline.seedDeleted}
+              empty={
+                <div className="chat-state">
+                  <Icon name="wand" size={20} />
+                  <h2>Bắt đầu một cuộc mới</h2>
+                  <p>Mô tả hình ảnh bạn muốn tạo. Mỗi lần gửi sau trong cuộc sẽ sửa tiếp từ ảnh gần nhất.</p>
+                  {legacyJobError && <p role="alert">{legacyJobError} <a className="create-side-link" href="/app/history">Mở lịch sử</a></p>}
+                  {UI_PREVIEW && <p className="create-demo-label">Xem thử giao diện: không có dữ liệu thật, không gọi dịch vụ tạo ảnh.</p>}
+                </div>
+              } />
+          )}
+          <div className="chat-create__composer">
+            {timeline.error && timeline.thread && <p className="create-message create-message--error" role="alert"><Icon name="info" size={14} />{timeline.error}</p>}
+            {timeline.pollError && <p className="create-message create-message--error" role="status"><Icon name="info" size={14} />{timeline.pollError}</p>}
+            {notice && <p className="create-message" role="status"><Icon name="info" size={14} />{notice}</p>}
+            {lockReason ? (
+              <p className="chat-create__hint" role="status"><Icon name="history" size={14} />{lockReason}</p>
+            ) : continues && (
+              <p className="chat-create__hint"><Icon name="wand" size={14} />Lần tạo tiếp theo sẽ sửa từ ảnh gần nhất.</p>
+            )}
+            <PromptEditor
+              aspectRatio={aspectRatio} onAspectRatio={setAspectRatio}
+              state={posting ? "submitting" : threadBusy ? "processing" : "idle"}
+              onGenerate={() => { void generate(); }}
+              disabled={posting || threadBusy || blocked || !profile.data}
+              style={style} onStyle={setStyle}
+              prompt={prompt}
+              onPrompt={(value) => { setPrompt(value); setPromptError(""); }}
+              inputRef={promptInput}
+              error={promptError}
+              locked={posting || threadBusy || blocked || Boolean(pending.current)}
+              referenceImage={referenceImage}
+              onAttachImage={(files) => { void attachImage(files); }}
+              onRemoveImage={(index) => setReferenceImage(current => current.filter((_, itemIndex) => itemIndex !== index))}
+              canAttachImage={canAttachImage}
+              referenceRecovery={referenceRecovery}
+              maxImages={maxImages}
+            />
           </div>
-          <div className="create-workspace__side">
-            <GenerationPanel usage={usage.data} usageError={usage.error} usageLoading={usage.loading} model={job?.model.includes("flux-2-klein-4b") || referenceImage.length > 0 || pending.current?.referenceImageSha256?.length ? "FLUX.2 Klein 4B" : "FLUX.1 Schnell"} />
-            <StorageCard stats={stats.data} loading={stats.loading} error={stats.error} />
-          </div>
-        </div>
+        </section>
       </div>
     </DashboardLayout>
   );
