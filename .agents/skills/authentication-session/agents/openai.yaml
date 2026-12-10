@@ -1,0 +1,3 @@
+interface:
+  display_name: "Legacy Authentication Session"
+  short_description: "Historical session-only workflow"

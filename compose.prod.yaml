@@ -1,0 +1,62 @@
+# Production stack on the Azure VM: Caddy (HTTPS) -> backend (API + worker).
+# MongoDB runs on Atlas, the frontend on Vercel; neither is part of this file.
+#
+#   docker compose -f compose.prod.yaml --env-file .env.production up -d --build
+#
+# Real values live only in .env.production on the VM (git-ignored).
+# Template: deploy/production.env.example. Guide: docs/development/DEPLOY_PRODUCTION.md.
+
+name: flux-studio-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    image: flux-studio-backend:prod
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 20s
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      IMAGE_STORAGE_DIR: /app/data/images
+    # Only reachable from Caddy on the compose network, never from the internet.
+    expose:
+      - "3000"
+    volumes:
+      - backend_checkpoints:/app/data
+    mem_limit: 640m
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in .env.production}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 128m
+    logging: *logging
+
+volumes:
+  backend_checkpoints:
+  caddy_data:
+  caddy_config:

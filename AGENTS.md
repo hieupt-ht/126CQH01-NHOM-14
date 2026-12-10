@@ -1,10 +1,30 @@
 # FLUX STUDIO — Project Rules
 
+## Baseline mới nhất — 01/11/2026
+
+CONFIRMED mới nhất: chủ dự án chọn **Cloudinary Free làm storage chính cho MVP**, thay Azure trước đó.
+Đọc `docs/technical-baseline/09-CLOUDINARY-DECISION.md` trước các quyết định storage cũ.
+Giữ FLUX/Cloudflare, JWT trong HttpOnly cookie với session revocation phía server/Argon2id, MongoDB replica set và private delivery.
+Cải tiến sau đề tài bị HOÃN: `docs/project/POST_COMPLETION_IMPROVEMENTS.md`; chỉ mở sau khi nghiệm thu TẤT CẢ phạm vi gốc và được chủ dự án cho phép.
+Không commit/push/hoàn tất merge nếu chưa được yêu cầu; không gửi secret hoặc gọi cloud thật trong test.
+
+## Lịch sử baseline — 30/10/2026
+
+Đọc `docs/technical-baseline/README.md` và sổ quyết định trước các tài liệu cũ bên dưới.
+Yêu cầu mới của chủ dự án: FLUX.1 Schnell qua Cloudflare, cloud lưu ảnh, MongoDB local replica set, FE/BE chạy máy nhóm, ngân sách dịch vụ 0 đồng trong hạn mức.
+Azure Blob private đã chốt, dùng Azure for Students hiện có. Đọc `docs/technical-baseline/07-STORAGE-PORTABILITY.md`: tách adapter, registry theo từng record, giữ private/ID/ownership khi chuyển Cloudinary. Không triển khai cả hai provider ở MVP; không đổi cloud chỉ bằng replace URL.
+Các câu CONFIRMED về Gemini/local-final-storage phía dưới giữ như lịch sử, không còn là chỉ dẫn triển khai. Local checkpoint tạm vẫn có thể dùng cho recovery.
+Không áp dụng skill `gemini-image-generation` cho FLUX; không cài `@google/genai` theo tài liệu cũ. Phần không xung đột (API prefix, session, 5 collections, UI, security, lifecycle) giữ nguyên.
+Bộ baseline là tài liệu, không phải bằng chứng runtime đã đổi; các PROPOSAL về package/limits/auth policy cần duyệt khi triển khai.
+
+Đã có task tích hợp: đọc `docs/technical-baseline/08-IMPLEMENTATION-STATUS.md` cho contract cụ thể, dependency được chọn và giới hạn test; hướng dẫn máy mới tại `docs/development/LOCAL_RUN.md`. Không coi phần hiện trạng cũ phía dưới là endpoint hiện tại.
+
 ## 1. Project context
 
 - Product: FLUX STUDIO, website tạo và quản lý ảnh từ mô tả tự do.
 - Verified local stack: React + Vite + Tailwind CSS + TypeScript ở `frontend/`; Node.js + Express + TypeScript + ES Modules ở `backend/`.
-- Planned integrations, not yet implemented: MongoDB, FLUX provider, object storage và worker xử lý job.
+- Backend foundation đã có scaffold cho Node.js + Express + TypeScript, Mongoose, cấu hình môi trường, kết nối MongoDB, health/error handling và 5 model. Điều này không chứng minh MongoDB đã kết nối thành công hoặc các luồng nghiệp vụ đã hoạt động.
+- Kiến trúc backend hiện hành: MongoDB + Mongoose, `/api/v1`, JWT trong HttpOnly cookie với MongoDB revocation, FLUX/Cloudflare và Cloudinary authenticated theo technical baseline mới nhất. Phần mô tả Gemini/local ở dưới là lịch sử nếu có xung đột.
 - Canonical product requirements: GitHub Issue #1 và `PRD.md` trong repository.
 - Canonical visual requirements: `writing-block.md`, Rule `FLUX-UI-001`, theme `Midnight Aurora`.
 
@@ -31,7 +51,7 @@ Phân loại mọi quyết định trong báo cáo là `CONFIRMED`, `PROPOSAL` h
 - Mỗi lần tạo chỉ tạo một ảnh; chỉ CTA “Tạo ảnh” được khởi tạo generation.
 - Tái sử dụng layout, component và token chung; tránh abstraction khi chưa có nhu cầu lặp lại.
 - Frontend không được tự quyết định quyền, quota, model, secret hoặc trạng thái thành công.
-- Backend lấy user từ session đã xác thực, kiểm tra ownership và quota trên mọi API.
+- Backend xác minh JWT trong HttpOnly cookie và session revocation phía server, sau đó kiểm tra ownership và quota trên mọi API.
 - Thống nhất API contract trong `docs/development/FRONTEND_BACKEND_CONTRACT.md` trước khi chia task.
 
 ## 4. Code quality and maintainability
@@ -74,7 +94,7 @@ Phân loại mọi quyết định trong báo cáo là `CONFIRMED`, `PROPOSAL` h
 ## 6. Security and user data
 
 - Secret API key, session secret, database URL và storage credential chỉ ở server/environment; không commit secret thật.
-- Mật khẩu phải hash bằng thư viện uy tín; session cookie phải HttpOnly và cấu hình Secure khi chạy HTTPS.
+- Mật khẩu hash bằng Argon2id; JWT cookie phải HttpOnly và cấu hình Secure khi chạy HTTPS.
 - Kiểm tra authentication, authorization và ownership ở backend; ObjectId không thay thế authorization.
 - Không log mật khẩu, token, API key, Base64 ảnh hoặc prompt ngoài nơi thực sự cần.
 - Không để frontend truyền `userId` tùy ý để quyết định phạm vi truy vấn.
@@ -93,10 +113,18 @@ Phân loại mọi quyết định trong báo cáo là `CONFIRMED`, `PROPOSAL` h
 
 Skills trong `.agents/skills/` là workflow chuyên biệt; `AGENTS.md` là quy tắc nền. Skill không được nới scope, lặp lại toàn bộ PRD hoặc ghi đè rule này.
 
+- Mọi backend task phải đọc `docs/development/BACKEND_RULES.md` và tài liệu domain/API được trỏ từ đó.
+- Chọn skill theo phần việc: `express-api-development`, `mongodb-mongoose`, `authentication-jwt`, `backend-testing`. Dùng `backend-api` để giữ contract nghiệp vụ, ownership, quota, idempotency và safe errors; skill Express không thay thế các quy tắc đó.
+
 - `frontend-design`: thiết kế theo token và ảnh tham chiếu.
 - `create-page`: xây page đã có route/nghiệp vụ xác nhận.
 - `create-component`: xây component tái sử dụng có contract rõ.
 - `backend-api`: phát triển API an toàn, không bịa endpoint/schema.
+- `express-api-development`: route/controller/service và HTTP boundary đã được contract xác nhận.
+- `mongodb-mongoose`: schema, index, query và persistence theo database design.
+- `authentication-jwt`: JWT trong HttpOnly cookie, session revocation và CSRF theo contract hiện hành.
+- `gemini-image-generation`: tích hợp Gemini server-side theo model, quyền truy cập và chi phí đã xác minh.
+- `backend-testing`: kiểm thử backend an toàn, cô lập database/provider và đúng invariant.
 - `api-integration`: nối frontend/backend theo contract và trạng thái job.
 - `ui-review`: review UI bằng bằng chứng so với nguồn thiết kế.
 - `code-review`: review correctness, security, regression và scope.
@@ -117,6 +145,20 @@ Khi skill cần nguồn chi tiết, đọc tài liệu liên quan trong `docs/`.
 Sau thay đổi, chạy kiểm tra phù hợp với phạm vi: link/path, validator skill, typecheck/build/test/lint hoặc visual check nếu có. Chỉ báo “đã kiểm tra” khi đã thực sự chạy.
 
 Báo cáo phải nêu: file tạo/cập nhật, nguồn đã đọc, quyết định `CONFIRMED/PROPOSAL/OPEN QUESTION`, kiểm tra đã chạy, giới hạn còn lại và xác nhận không có thay đổi ngoài scope.
+
+## 10.1. Existing UI reference rules
+
+- Resolve Home/Login versus Dashboard/Login terminology against the repository before coding. In
+  the current source, `/` renders `DashboardPage` and `/login` renders `LoginPage`; this is
+  implementation evidence, not permission to add an unconfirmed route.
+- Before implementing a new screen, read `docs/design-system/IMPLEMENTED_UI_REFERENCE.md` and
+  inspect the cited source files. Reuse its measured token, typography, spacing, breakpoint,
+  component, image and motion patterns.
+- Treat screenshot/reference/demo imagery and local preview data as reference only. Keep the
+  `reference/demo` label and do not claim authenticated records, generated output or provider
+  state without a confirmed contract.
+- If the implemented preview conflicts with a canonical product/design rule, record an
+  `OPEN QUESTION`; do not silently redesign the existing screen in a new feature task.
 
 ## 11. Current setup-task boundary
 

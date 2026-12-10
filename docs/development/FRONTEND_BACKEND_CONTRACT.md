@@ -1,28 +1,253 @@
+> **Chốt01/11:** Cloudinary authenticated là storage MVP, không bắt buộc credential khi generation tắt và chưa cấu hình cloud. [Quyết định hiện hành](../technical-baseline/09-CLOUDINARY-DECISION.md) thay các lựa chọn provider cũ bên dưới.
+
+> **Implementation30/10:** Endpoint/DTO/cookie/schema thực thi mới được ghi tại [08-IMPLEMENTATION-STATUS](../technical-baseline/08-IMPLEMENTATION-STATUS.md). Đọc08 trước các proposal/lịch sử bên dưới.
+
+> **Cập nhật 30/10/2026:** Đọc [baseline kỹ thuật mới](../technical-baseline/README.md) trước. Các lựa chọn Gemini/local làm storage cuối trong nội dung bên dưới là lịch sử và đã được thay bởi hướng FLUX/cloud. API/schema tương thích vẫn được giữ; Azure Blob private đã chốt, có adapter/migration để đổi Cloudinary theo baseline07. Không dùng đề xuất cũ để tự bật dịch vụ hoặc sửa code.
+
 # Frontend/Backend Contract
 
-This is a coordination document. It records only the endpoints currently described by Issue #1/`PRD.md`; provider-specific API details remain unconfirmed until integration testing.
+## Ảnh tham chiếu trong trình soạn mô tả — 08/11/2026 (CONFIRMED)
 
-## Confirmed application endpoints
+- **CONFIRMED theo yêu cầu chủ dự án 09/11/2026:** Composer tại `/app/create` và `/app` cho phép chọn nhiều ảnh cùng lúc hoặc dán ảnh PNG/JPEG/WebP, tối đa4 ảnh (giới hạn provider đã xác minh), 10 MiB mỗi ảnh, ảnh tĩnh tối đa4096px mỗi cạnh. FE preview bằng object URL và thu hồi URL khi bỏ/thay ảnh.
+- POST `/api/v1/generations` không ảnh tiếp tục nhận JSON `{prompt,aspectRatio?,style?}`. Có ảnh thì nhận `multipart/form-data`: `prompt`, `aspectRatio`, `style`, lặp `referenceImageSha256` (mỗi ảnh một SHA-256 bytes gốc) và lặp `referenceImage` (binary theo cùng thứ tự). Cả hai dùng cùng `Idempotency-Key`, session, Origin, CSRF, quota và giới hạn một job đang chạy.
+- Retry sau khi reload có thể gửi JSON kèm `referenceImageSha256` (mảng theo thứ tự) nhưng không có bytes: nếu job cùng key/hash đã tồn tại, trả lại cùng DTO; nếu chưa tồn tại, trả400 `REFERENCE_IMAGE_REQUIRED` để người dùng chọn/dán lại đúng bộ ảnh theo đúng thứ tự. Hash được tính phía FE chỉ để nhận diện intent; BE luôn băm bytes và xác minh lại.
+- BE xác thực signature/decoded image, MIME, số trang và kích thước; xoay theo orientation, bỏ metadata, chuẩn hóa PNG <=511×511 để đáp ứng model. Không lưu ảnh trong MongoDB/Cloudinary hoặc thư viện; file tạm được lưu mode0600 trong checkpoint dir dùng cho worker, tên dẫn xuất từ ObjectId server và xóa sau khi output inference được checkpoint, hoặc khi job terminal trước đó. History DTO chỉ thêm `usedReferenceImage`.
+- Từ Tổng quan, composer gửi cùng contract và Idempotency-Key như trang Tạo ảnh; Enter gửi yêu cầu, Shift+Enter xuống dòng. Khi nhận HTTP 202, frontend chuyển đến `/app/create?job=<id>` để theo dõi cùng job. Không tạo luồng chat nhiều lượt.
+- Có ảnh: backend chọn `@cf/black-forest-labs/flux-2-klein-4b` và multipart `input_image_0` đến `input_image_3`; không ảnh tiếp tục `@cf/black-forest-labs/flux-1-schnell`. Frontend không chọn model. Model mới chưa được gọi live trong thay đổi này.
+- UI phải thông báo ảnh và prompt được gửi đến Cloudflare. Tác vụ vẫn là một lượt, một ảnh kết quả; không tạo hội thoại nhiều lượt, không gọi AI lúc chọn/dán ảnh.
+
+Tài liệu model: [FLUX.2 Klein 4B on Workers AI](https://developers.cloudflare.com/changelog/post/2026-01-15-flux-2-klein-4b-workers-ai/). Giá/usage: [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/). Hạn mức tài khoản cần xem trong Cloudflare dashboard; không tự bật billing.
+
+## Bảo vệ nghĩa prompt trong M2M100 — 04/11/2026 (CONFIRMED)
+
+Chủ dự án chọn giữ M2M100 sau khi dữ liệu thật cho thấy trâu→beetle và thổi sáo→
+blasting. Bổ sung glossary thuật ngữ thị giác theo từ/cụm, không ghép sẵn toàn bộ
+prompt ví dụ. Trước cùng một call M2M100, các cụm áp dụng được thay bằng mã tạm;
+sau dịch yêu cầu mỗi mã còn đúng1 lần rồi khôi phục English. Có kiểm tra ranh giới
+Unicode/NFC, ưu tiên cụm dài và phân biệt từ sáo đứng riêng với động tác thổi sáo.
+Nhóm hiện có: trâu/cưỡi trâu, thổi sáo, ruộng lúa, bướm phát sáng, màu phát sáng,
+nền đêm và xích lô/đạp xích lô (revision visual-terms-v2); cụm phủ định được bảo vệ khi có thuật ngữ cảnh áp dụng. Giới hạn64 cụm
+được bảo vệ/request là giới hạn ứng dụng để chặn phình dữ liệu, không phải giới
+hạn của nhà cung cấp. Prompt không khớp nhóm cảnh giữ luồng provider nguyên văn.
+
+Thiếu/lặp/sai mã trả422 `PROMPT_TRANSLATION_INCOMPLETE` trước job/quota; FE hiện
+có xử lý4xx để xóa pending key, giữ nội dung và cho chỉnh sửa. Không âm thầm gửi
+bản dịch lỗi đến FLUX. Không thêm call dịch/inference, đổi model hoặc retry AI.
+`originalPrompt`/fingerprint giữ nguyên; `submittedPrompt` chỉ lưu text đã khôi
+phục và phong cách, kiểm tra tổng2048 như cũ. Thêm model/revision trong settings
+promptTranslation hiện có để đối chiếu; không thêm schema/collection/migration.
+
+Đây là bảo vệ từ vựng hữu hạn, không phải kiểm chứng toàn bộ ngữ nghĩa. Chi tiết
+ngoài glossary, câu mơ hồ và khả năng model giữ mã vẫn cần đối chiếu thật. Input
+có mã dài hơn có thể tăng usage dù số call không tăng. Các ảnh/job cũ không tự
+tạo lại; muốn kiểm tra bản sửa phải chủ động tạo intent mới.
+
+## Hồ sơ và avatar — 04/11/2026 (CONFIRMED)
+
+Theo yêu cầu chủ dự án: tất cả trang đăng nhập dùng cụm tài khoản căn phải trong
+layout chung; hoàn thiện sửa tên và **chỉ thêm thay avatar**, không đổi email.
+`PATCH /users/me` vẫn chỉ nhận `{displayName}` trim1–80. Sau lưu tên/avatar,
+header đọc lại `/auth/me` và đồng bộ ngay; initials dùng cùng quy tắc đầu/cuối.
+
+- `PUT /api/v1/users/me/avatar`: body bytes ảnh, Content-Type image/png,
+  image/jpeg hoặc image/webp; tối đa2MiB, ảnh tĩnh, mỗi cạnh tối đa4096px.
+  Session + Origin + CSRF bắt buộc. Backend kiểm tra decoded format khớp MIME,
+  chuẩn hóa orientation, bỏ metadata, resize trong256x256, lưu WebP authenticated.
+  Không nhận publicId/userId/URL từ client; tối đa10 lần upload/15 phút/tài khoản
+  trên mỗi tiến trình backend. File sai400/415, quá dung lượng413, quá nhanh429.
+- Trả200 `{success:true,data:{user}}`. User DTO register/login/me/PATCH/upload
+  bổ sung `avatarUrl: string|null` là đường dẫn backend có revision, không trả
+  storage key, credential hay signed URL. User cũ thiếu avatar đọc thành null.
+- `GET /api/v1/users/me/avatar?v=<revision>` chỉ đọc avatar của session hiện tại;
+  không có avatar404, kho lỗi503. Trả image/webp, Content-Length và inline,
+  Cache-Control private/no-store, nosniff. Revision chỉ đổi URL cache, không dùng
+  để chọn owner hoặc đọc avatar lịch sử.
+- Metadata nằm trong users.avatar; ảnh ở Cloudinary namespace avatars/owner/
+  server-random-id/original. Thay ảnh dùng compare-and-swap revision để tránh
+  ghi đè đồng thời; conflict409, đọc lại DB khi mất acknowledgement, không xóa
+  ảnh có thể đã trở thành avatar hiện tại. Không tạo generation/image/quota.
+- Ảnh cũ vào users.avatarPendingDeletion cùng atomic update. Cleanup thử tối đa3
+  entry trước/sau upload; lỗi giữ entry để thử ở upload tiếp theo. Tồn từ20 entry
+  thì dừng upload nếu chưa dọn được. Không thêm lịch cleanup nền. Kết quả cloud/DB
+  không xác định có thể để lại object private cần đối soát, ưu tiên tránh xóa nhầm.
+- UI chọn ảnh có preview local, nút Lưu/Hủy riêng; không upload khi chỉ chọn file.
+  Loading/error/success, giữ file khi lỗi và initials fallback. Email chỉ đọc;
+  không thêm workflow xác minh email/mật khẩu hoặc dependency.
+
+## Thiết lập tạo ảnh và giao diện — 04/11/2026 (CONFIRMED)
+
+Chủ dự án yêu cầu chế độ sáng/tối, khung hình và chủ đề theo ảnh mẫu; bỏ control
+số lượng ảnh. Một lượt vẫn tạo một ảnh. Đây là phạm vi bổ sung theo yêu cầu trực
+tiếp, thay phần hoãn các control này trong tài liệu cũ.
+
+- `POST /api/v1/generations` nhận `{prompt, aspectRatio?, style?}`. Tỷ lệ:
+  `auto` (mặc định), `1:1`, `16:9`, `9:16`, `4:3`, `3:4`. Chủ đề/phong cách:
+  `none` (mặc định), `watercolor`, `cinematic`, `photographic`, `illustration`, `anime`,
+  `oil-painting`, `3d`, `comic`. **CONFIRMED 07/11/2026:** chủ dự án bổ sung Sơn dầu,
+  3D, Truyện tranh và chuyển bộ chọn xuống dưới ô mô tả: 8 thẻ có ảnh minh họa,
+  desktop 4 cột × 2 hàng, mobile 2 cột; `none` là radio riêng. Ảnh thẻ là reference/demo,
+  không phải kết quả prompt. Chọn thẻ không gọi API; style vẫn đi trong payload hiện có,
+  khôi phục/khóa cùng pending request và job. Ba preset mới thêm chỉ dẫn tiếng Anh
+  tương ứng trên backend trước kiểm tra độ dài/quota, không đổi model hoặc thêm inference.
+  Cập nhật UI tiếp theo cùng ngày: bảng phong cách/khung hình mở từ thanh công cụ
+  cạnh Ví dụ; phong cách hiện thành thẻ ảnh trong khung nhập, không sửa prompt gốc.
+  Một CTA Tạo ảnh chuyển về thanh này, bộ đếm lên góc trên; không đổi payload API.
+  Theo ảnh mẫu cập nhật, bảng phong cách là vùng mở rộng phía trên khung nhập,
+  đẩy bố cục thay vì overlay textarea, giữ mở trong lúc chọn/gõ. Đây chỉ là thay
+  đổi bố cục/focus; không phát sinh request khi chọn hoặc nhập.
+  Field lạ, enum sai và số lượng ảnh đều bị từ chối400.
+- Job DTO trả `aspectRatio` và `style`; record cũ thiếu settings tương ứng đọc
+  thành `auto`/`none`. Lưu lựa chọn trong `generations.settings` hiện có, không
+  thêm collection/migration. `originalPrompt` giữ nguyên; chỉ dẫn phong cách
+  được backend thêm vào `submittedPrompt`, kiểm tra tổng độ dài2048 trước quota.
+- Fingerprint gồm prompt+tỷ lệ+style khi có lựa chọn khác mặc định; cùng key đổi
+  lựa chọn trả409. Request cũ/giá trị mặc định giữ fingerprint nguyên văn cũ.
+  FE giữ key và toàn bộ payload trong sessionStorage khi chưa rõ kết quả, khóa
+  lựa chọn trong lúc gửi/active/chờ kiểm tra lại và khôi phục lựa chọn từ job DTO.
+- Theo lựa chọn trực tiếp của chủ dự án, **giữ toàn bộ ảnh, thêm viền trắng**:
+  FLUX không nhận tham số kích thước chưa được tài liệu hóa. Worker giữ checkpoint
+  bytes gốc; mỗi lần saving tạo canvas PNG đúng tỷ lệ bằng extend, không crop,
+  stretch hoặc phóng to pixel gốc. Giữ giới hạn4096px/10MiB, lưu metadata/integrity
+  theo file cuối; retry saving không thêm inference. `auto` giữ nguyên bytes.
+- Light/dark dùng preference localStorage `flux.theme`, mặc định dark, không gọi
+  API, không thay màu artwork; light palette tập trung trong token root theo yêu
+  cầu này. Không đổi `writing-block.md` hoặc token dark gốc.
+
+Giới hạn: chủ đề là chỉ dẫn văn bản, không bảo đảm model bám100%; tỷ lệ là khung
+có viền sau xử lý, không phải ảnh được FLUX render trực tiếp ở kích thước đó.
+Máy đang chạy cần restart backend để nhận contract mới; không tự commit/push.
+
+## Hạn mức cá nhân — 04/11/2026 (CONFIRMED)
+
+Theo yêu cầu chủ dự án, `DAILY_USER_LIMIT` mặc định20 lượt/người/ngày UTC.
+`DAILY_APP_LIMIT` giữ20 lượt/ngày cho toàn ứng dụng, không phải20 lượt dành
+riêng cho từng người. Backend kiểm tra cả hai; quota đã dùng hôm nay giữ nguyên,
+không reset hoặc hoàn lượt. Giá trị môi trường có thể ghi đè các mặc định này.
+
+## Backend Sơn dầu, 3D, Truyện tranh — 08/11/2026 (CONFIRMED)
+
+> **CONFIRMED — backend preset 08/11/2026:** `oil-painting`, `3d`, `comic`
+> sử dụng cùng luồng `{prompt, style, aspectRatio}` đã chốt, không phải model hoặc
+> endpoint riêng. Chỉ dẫn phong cách được ghép **sau bản dịch**, áp dụng cho toàn
+> cảnh và giữ chủ thể/hành động/bố cục/chữ được yêu cầu. Sơn dầu dùng chất liệu
+> canvas, pigment/impasto; 3D dùng hình khối có chiều sâu, vật liệu/ánh sáng/bóng
+> tiếp xúc; Truyện tranh dùng nét mực, mảng màu và halftone. Preset Truyện tranh
+> không cấm chữ/bong bóng thoại được người dùng yêu cầu và không tự ép bố cục panel.
+> Tổng submittedPrompt tối đa 2048 UTF-16 được kiểm tra trước transaction/quota;
+> lỗi dịch/ghép quá dài không tạo job. originalPrompt/fingerprint không bị rewrite.
+> Job/history DTO giữ `style`/`aspectRatio`; replay giữ submittedPrompt đã lưu,
+> không dịch/ghép/gọi AI lại. Cùng key đổi prompt/style/tỷ lệ trả409 như trước.
+> Saving retry dùng checkpoint gốc, không render/dịch lại. Đây là contract/pipeline
+> backend; không cam kết FLUX bám chất liệu hoặc chữ 100% khi chưa thử ảnh thật.
+
+**CONFIRMED — sửa Sơn dầu 08/11:** khi `style=oil-painting`, chất liệu Sơn dầu
+được ưu tiên cho cách render. Theo phản hồi và ảnh mẫu tiếp theo, chỉ trong bản
+gửi model, thay các clause medium đứng riêng như `anime portraits`, `anime style`,
+`chân dung anime` bằng nhãn Sơn dầu tương ứng. Không áp dụng cho chữ trong quote,
+câu phủ định, địa điểm hoặc thiết kế chủ thể như `anime character`. Đây là tập
+clause hữu hạn, không phải bộ rewrite toàn cảnh. Prompt gốc/fingerprint giữ nguyên;
+chỉ dẫn impasto/canvas/vệt cọ lớn ghép trước scene, nhắc lại sau scene, không tự
+chèn chủ thể/màu/cảnh từ ảnh mẫu. Kiểm tra
+2048 UTF-16 bao gồm cả hai phần chỉ dẫn, trước quota; helper không ghép lặp khi
+áp dụng lại. `none`, các preset khác và submittedPrompt của job đã nhận không đổi.
+Job cũ/replay vẫn dùng prompt đã lưu; cần một yêu cầu tạo mới để dùng chỉ dẫn mới.
+
+## Prompt tiếng Việt — thử nghiệm local 04/11/2026 (CONFIRMED)
+
+Theo yêu cầu của chủ dự án, Docker Compose local luôn bật bản dịch cho nhóm,
+kể cả khi `.env` cũ có `PROMPT_TRANSLATION_ENABLED=false`. Backend chạy trực tiếp
+vẫn mặc định tắt và production vẫn bị chặn. API vẫn nhận `{prompt}` và trả prompt
+gốc; không đổi endpoint/DTO/schema. Khi bật, text có dấu Việt (cả NFC/NFD)
+được dịch bằng M2M100 trước transaction tạo job, lưu nguyên văn `originalPrompt`
+và lưu bản dịch ở `submittedPrompt`; worker chỉ gửi trường sau cho FLUX.
+Nhận diện dùng bản sao NFC, không thay nội dung gốc hoặc fingerprint.
+Tiếng Anh giữ nguyên; tiếng Việt không dấu chưa được nhận diện đáng tin cậy.
+Lỗi dịch trả502 `GENERATION_FAILED`, bản dịch quá2048 UTF-16 trả400
+`INVALID_PROMPT`, chưa tạo job/trừ quota; không fallback âm thầm sang prompt gốc.
+Replay dùng original fingerprint, không dịch hoặc inference lại job đã có.
+Hai request đồng thời trước khi lưu job vẫn có thể gọi dịch trùng (giới hạn
+prototype hiện có); transaction giữ một job/một quota reservation.
+Triển khai production và đánh giá ảnh/usage ở #25 vẫn **OPEN QUESTION**.
+
+**CONFIRMED — bổ sung cùng ngày:** bản dịch thật của lần tạo người dùng báo
+đã mất đoạn màu nước. Adapter bảo vệ các chỉ dẫn màu nước khẳng định, rõ ràng:
+nếu thiếu watercolor/watercolour trong bản dịch, thêm `Watercolor painting.` ở đầu.
+Mệnh đề có phủ định, dấu trích dẫn hoặc lựa chọn/điều kiện mơ hồ không được suy diễn
+thành yêu cầu màu nước. Không thêm texture/ánh sáng/chủ thể hoặc gọi AI thêm.
+`submittedPrompt` chứa chính xác bản sau bảo vệ, kiểm tra2048 sau khi bổ sung;
+`originalPrompt`/fingerprint/replay/history không thay đổi. Đây là bộ bảo vệ hẹp,
+không nhận diện mọi cách diễn đạt/phong cách, không bảo đảm ngữ nghĩa bản dịch khác.
+
+**CONFIRMED — cập nhật theo ảnh mẫu do chủ dự án gửi:** chỉ dẫn màu nước nay
+được diễn đạt bằng nét cọ, màu loang trong, cạnh mềm, vân giấy và khoảng giấy trắng
+trong tiền tố `Hand-painted watercolor illustration ...`. Áp dụng cho yêu cầu màu
+nước rõ ràng kể cả khi bản dịch đã có từ watercolor; vẫn giữ nguyên nội dung
+bản dịch phía sau. Đây là đặc điểm phong cách được yêu cầu thêm qua ảnh mẫu,
+không tự thêm chủ thể/bố cục từ ảnh hoặc xử lý ảnh tham chiếu qua provider.
+Giới hạn2048 kiểm tra trên toàn bộ prompt cuối; không tăng số call/model/steps.
+
+## Tên hiển thị người dùng — D2, 02/11/2026 (CONFIRMED)
+
+`displayName` là field hiện hành xuyên suốt MongoDB, request/response API và frontend.
+Register gửi `{displayName,email,password}`; login/me/register/profile update trả
+`data.user.displayName`; `PATCH /api/v1/users/me` gửi `{displayName}` trim1–80 ký tự.
+`users.name` trong PRD cũ chỉ là tên lịch sử của cùng khái niệm, không phải alias API.
+Không đổi tên biến form nội bộ `fullName` nếu payload đã map đúng sang `displayName`.
+Xem [ánh xạ PRD–schema–API–FE và bằng chứng code](../backend/database-design.md#user-display-name-contract).
+Task D2 chỉ cập nhật tài liệu, không đổi schema hoặc migrate database.
+
+## Library/Detail/History — hiện hành 02/11/2026 (CONFIRMED)
+
+Theo [phân công cập nhật #17](https://github.com/hieupt-ht/126CQH01-NHOM-14/issues/17#issuecomment-6560294331)
+và [baseline08](../technical-baseline/08-IMPLEMENTATION-STATUS.md), phần dưới đây ưu tiên hơn các bảng proposal cũ:
+
+- `GET /api/v1/images` và `/generations`: `{items,nextCursor}`, default20/max50,
+  thứ tự giảm dần `(createdAt,_id)`. Cursor là base64url canonical của `{date,id}`;
+  truyền cursor rỗng/sai encoding/sai cấu trúc trả400 `INVALID_CURSOR`.
+- Image list DTO giữ các trường baseline08, bổ sung `model` từ generation cùng owner
+  để card hiển thị model thật; chuỗi rỗng nếu tham chiếu không còn hợp lệ. Không copy model vào schema ảnh.
+- Detail trả DTO ảnh cùng `prompt`/`model`; PATCH chỉ nhận `{title}` trim1–120, trả200 DTO ảnh.
+  Không hỗ trợ favorite ở P0.
+- DELETE trả204 sau soft-delete, `storageDeletionStatus=pending`; không khẳng định cloud đã xóa,
+  không hoàn quota, giữ generation. History list/detail có `imageDeleted`.
+- `/images/:id/content` và `/download` đã CONFIRMED; stream sau auth/owner check,
+  `Content-Type=image/{png|jpeg|webp}`, `Content-Length` theo bytes metadata,
+  `Cache-Control: private, no-store`, `nosniff`, disposition inline/attachment.
+  Lỗi mở file trả503 `STORAGE_UNAVAILABLE`; stream lỗi giữa chừng bị ngắt để browser nhận lỗi tải.
+- Missing/not-owned cùng404 cho detail, content, download, PATCH, DELETE và job detail.
+- FE lưu cursor/back stack/vị trí qua query của route danh sách; `returnTo` chỉ nhận
+  `/app/library` hoặc `/app/history`. `/app/history?job=<id>` mở drawer lần tạo,
+  không tạo job. Polling dừng khi terminal/rời trang/lỗi; tải lại trạng thái chỉ GET.
+
+Kiểm thử và giới hạn: [bàn giao C/D](TASK_C_D_LIBRARY_HISTORY_HANDOFF.md).
+
+This is the frontend/backend coordination contract for implementation. The current auth decision (01/11/2026) is HS256 JWT in an HttpOnly cookie with MongoDB session revocation. The frontend continues to use `credentials: include`; it must not store or decode auth tokens. Cloudflare FLUX and Cloudinary authenticated storage remain current providers. Older Gemini/local storage text is historical where it conflicts with the latest baseline.
+
+## Application endpoint map
+
+The existing endpoints retain Issue #1/PRD semantics under the confirmed `/api/v1` prefix. The private inline content route is a **PROPOSAL** to give Library/Detail a private image URL and must be confirmed before frontend implementation.
 
 | Method | Endpoint | Scope |
 |---|---|---|
-| POST | `/api/auth/register` | P0 |
-| POST | `/api/auth/login` | P0 |
-| POST | `/api/auth/logout` | P0 |
-| GET | `/api/auth/me` | P0 |
-| POST | `/api/generations` | P0; requires `Idempotency-Key` |
-| GET | `/api/generations/:id` | P0 |
-| GET | `/api/generations` | P0 history |
-| GET | `/api/images` | P0 library |
-| GET/PATCH/DELETE | `/api/images/:id` | P0 image management; favorite is P1 |
-| GET | `/api/images/:id/download` | P0 |
-| GET | `/api/usage/me` | P0 usage |
-| PATCH | `/api/users/me` | P1 |
-| GET | `/api/stats/me` | P1 |
+| POST | `/api/v1/auth/register` | P0 |
+| POST | `/api/v1/auth/login` | P0 |
+| POST | `/api/v1/auth/logout` | P0 |
+| GET | `/api/v1/auth/me` | P0 |
+| GET | `/api/v1/auth/csrf` | P0 cookie-CSRF bootstrap |
+| POST | `/api/v1/generations` | P0; requires `Idempotency-Key` |
+| GET | `/api/v1/generations/:id` | P0 |
+| GET | `/api/v1/generations` | P0 history |
+| GET | `/api/v1/images` | P0 library |
+| GET/PATCH/DELETE | `/api/v1/images/:id` | P0 image management; favorite is P1 |
+| GET | `/api/v1/images/:id/content` | P0 **PROPOSAL** private inline image content |
+| GET | `/api/v1/images/:id/download` | P0 |
+| GET | `/api/v1/usage/me` | P0 usage |
+| PATCH | `/api/v1/users/me` | P1 |
+| GET | `/api/v1/stats/me` | P1 |
 
 ## Request and response rules
 
-Generation request is `{ "prompt": "..." }`; frontend does not send provider keys, arbitrary model/steps/count or userId. A newly accepted request returns HTTP `202` with `{ "success": true, "data": { "id": "...", "status": "queued" } }`.
+Text-only generation request is `{ "prompt": "..." }`; a reference-image generation uses the multipart contract above. Frontend does not send provider keys, arbitrary model/steps/count or userId. A newly accepted request returns HTTP `202` with `{ "success": true, "data": { "id": "...", "status": "queued" } }`.
 
 Errors use `{ "success": false, "error": { "code": "...", "message": "..." } }`. Known codes include `INVALID_PROMPT`, `UNAUTHENTICATED`, `NOT_FOUND`, `DAILY_LIMIT_REACHED`, `GENERATION_IN_PROGRESS`, `PROVIDER_QUOTA_EXCEEDED`, `GENERATION_FAILED`, `RESULT_UNCERTAIN` and `STORAGE_FAILED`.
 
@@ -34,4 +259,11 @@ Frontend renders `queued`, `processing`, `saving`, `succeeded`, `failed` and `ne
 
 ## Ownership and security
 
-Backend derives the user from the authenticated session and applies ownership to every read/write/download. Frontend treats server authorization and quota as authoritative.
+Backend verifies JWT signature/claims and matching active MongoDB session, derives the user from JWT `sub`, and applies ownership to every read/write/download. Frontend treats server authorization and quota as authoritative.
+
+## Confirmed infrastructure and remaining integration decisions
+
+- Backend may use only the official Google Gen AI Node.js SDK (`@google/genai`); key is server-only and model comes from environment. One prompt produces one image. No free tier or pricing is assumed, billing is not enabled by this contract, and no provider call is authorized by this documentation task.
+- Image assets are stored in Cloudinary as authenticated assets. MongoDB stores provider, opaque public ID, asset/version metadata and `deliveryMode`; do not expose Cloudinary credentials or authenticated asset URLs. Any content/download delivery must remain behind authenticated owner-scoped APIs.
+- JWT stays in an HttpOnly cookie, Secure under production HTTPS; no token in localStorage or frontend state. Unsafe requests keep Origin + `X-CSRF-Token` checks. Frontend continues `credentials: include`. Exact deployment origins and signing-key rotation policy remain OPEN QUESTION.
+- Confirmed product invariants remain: atomic idempotency/quota reservation, one active generation/user, UTC daily reset from PRD (quota values remain OPEN QUESTION), async state lifecycle, `succeeded` only after file + metadata persist, history retains failed/needs_review and deleted-image jobs, library shows saved non-deleted images only, and every resource is owner-scoped.

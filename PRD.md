@@ -52,8 +52,8 @@ Xây dựng website cho phép đăng ký, đăng nhập, nhập mô tả, tạo 
 | Mức | Nội dung |
 |---|---|
 | P0 — bắt buộc | Auth; một ô prompt; tạo một ảnh; trạng thái tác vụ; lưu file và metadata; thư viện; chi tiết; tải xuống; đổi tên; xóa; lịch sử gồm cả lỗi; phân quyền; hạn mức; chống gửi trùng; báo cáo MongoDB |
-| P1 — sau khi P0 chạy ổn | Yêu thích; tìm theo tiêu đề; lọc theo ngày; dashboard thống kê; hồ sơ cơ bản; phản hồi chất lượng ảnh |
-| Ngoài MVP | Chỉnh sửa ảnh bằng AI; upload ảnh đầu vào; tạo truyện; nhân vật nhất quán; nhiều ảnh mỗi yêu cầu; thanh toán; cộng đồng; lựa chọn nhiều nhà cung cấp trên giao diện; AI viết lại prompt tự động |
+| P1 — sau khi P0 chạy ổn | Yêu thích; tìm theo tiêu đề; lọc theo ngày; dashboard thống kê; hồ sơ tên hiển thị/avatar (bổ sung theo yêu cầu chủ dự án04/11); phản hồi chất lượng ảnh; ảnh tham chiếu và prompt để tạo phiên bản ảnh mới (bổ sung theo yêu cầu 08/11) |
+| Ngoài MVP | Tạo truyện; nhân vật nhất quán; nhiều ảnh mỗi yêu cầu; thanh toán; cộng đồng; lựa chọn nhiều nhà cung cấp trên giao diện; AI viết lại prompt tự động |
 
 Tài liệu thiết kế có thể dự trù mở rộng, nhưng không tạo trước toàn bộ collection truyện tranh hoặc hệ thống thanh toán.
 
@@ -111,7 +111,7 @@ Thông tin được kiểm tra ngày 20/10/2026:
 | Thư viện | `/app/library` | Grid ảnh, phân trang, mở chi tiết | P0 |
 | Chi tiết ảnh | `/app/images/:id` | Ảnh lớn, prompt, thời gian, đổi tên, tải, xóa | P0 |
 | Lịch sử | `/app/history` | Các lần tạo thành công, lỗi, đang chạy | P0 |
-| Tổng quan | `/app` | Ảnh gần đây, thống kê hoạt động | P1 |
+| Tổng quan | `/app` | Ảnh gần đây, thống kê hoạt động và composer tạo ảnh ngay tại trang | P1 |
 | Hồ sơ | `/app/settings` | Xem email, đổi tên hiển thị | P1 |
 
 Layout gồm điều hướng, tên người dùng và đăng xuất. Loading, chưa có dữ liệu, hết phiên, hết lượt, lỗi mạng là trạng thái ngay trong màn hình; không cần các trang riêng.
@@ -121,11 +121,20 @@ Layout gồm điều hướng, tên người dùng và đăng xuất. Loading, c
 - Người dùng chỉ cần nhập một đoạn văn; không phải chia chủ thể, hành động, phong cách.
 - Placeholder đưa ví dụ; hướng dẫn chỉ mang tính hỗ trợ.
 - Hiển thị số ký tự và lỗi vượt giới hạn trước khi gửi; backend vẫn kiểm tra lại.
-- Chỉ nhấn “Tạo ảnh” mới gửi yêu cầu; không tự gọi AI khi đang gõ.
+- Chỉ nút “Tạo ảnh” hoặc Enter trong ô mô tả mới gửi yêu cầu; Shift+Enter xuống dòng. Không tự gọi AI khi đang gõ.
 - Trong lúc xử lý, hiển thị trạng thái và cho phép chuyển trang; không hiển thị phần trăm tiến độ giả.
 - Khi thành công, hiển thị ảnh và nút mở chi tiết, tải xuống, tạo ảnh mới.
 - Khi lỗi, mô tả nguyên nhân có thể hành động; không trả stack trace hoặc secret.
 - Thông báo ngắn rằng mô tả được gửi đến dịch vụ AI để tạo ảnh.
+
+### 4.2. Ảnh tham chiếu — bổ sung theo yêu cầu 08/11/2026 (CONFIRMED)
+
+- Composer tại `/app/create` và `/app` cho phép chọn tối đa4 ảnh PNG/JPEG/WebP cùng lúc hoặc dán ảnh đã sao chép vào ô mô tả; có preview, bỏ từng ảnh và lỗi file rõ ràng. Enter gửi yêu cầu; Shift+Enter xuống dòng. Trang Tổng quan dùng cùng API và tùy chọn phong cách/khung hình, sau khi nhận job chuyển đến trang theo dõi kết quả. Đây là một lần tạo một ảnh kết quả, không phải hội thoại nhiều lượt.
+- Người dùng nhập mô tả chỉnh sửa và chủ động nhấn Tạo ảnh; một yêu cầu vẫn tạo tối đa một ảnh mới.
+- Ảnh và prompt được gửi đến Cloudflare. Ảnh được kiểm tra, bỏ metadata và thu nhỏ tối đa 511×511 trước khi gửi model; không cam kết giữ nguyên mọi chi tiết.
+- Chỉ yêu cầu có ảnh tham chiếu dùng FLUX.2 Klein 4B; yêu cầu chỉ có văn bản giữ FLUX.1 Schnell. Model được chọn phía backend.
+- Ảnh nguồn chỉ nằm tạm trong thư mục checkpoint riêng của backend đến khi kết quả inference được checkpoint; sau đó xóa. MongoDB chỉ lưu hash/kích thước/định dạng để lịch sử biết đã dùng ảnh, không lưu bytes hoặc Base64.
+- Ảnh nguồn không xuất hiện trong thư viện; chỉ ảnh kết quả được lưu theo luồng hiện có. Không tạo hội thoại nhiều lượt hoặc thêm collection.
 
 ## 5. Yêu cầu chức năng và tiêu chí nghiệm thu
 
@@ -150,7 +159,95 @@ Không có tính năng chọn userId tự do từ frontend. Backend lấy danh t
 
 ## 6. Chính sách prompt và chất lượng ảnh
 
+**CONFIRMED — sửa ưu tiên chất liệu Sơn dầu 08/11/2026:** chọn Sơn dầu quyết
+định medium render, kể cả khi mô tả có thiết kế nhân vật anime. Giữ nguyên prompt
+gốc/chữ được yêu cầu; theo phản hồi ảnh mẫu tiếp theo, bản gửi model đổi có giới
+hạn các clause medium anime đứng riêng sang Sơn dầu, bảo vệ quote/phủ định và
+thiết kế/chủ thể/địa điểm. Tăng chỉ dẫn texture/impasto/vệt cọ lớn và nhắc lại medium
+ở cuối submittedPrompt, kiểm tra tổng độ dài trước quota. Không thay ảnh/prompt
+đã lưu, không tự tạo lại job hoặc thêm inference; `none` và preset khác giữ hành vi.
+
+**CONFIRMED — hoàn thiện backend preset 08/11/2026:** Sơn dầu, 3D, Truyện tranh
+được áp dụng bằng chỉ dẫn chất liệu toàn cảnh sau bước dịch trên luồng FLUX hiện có.
+Giữ nguyên prompt gốc, số lượng/chủ thể/hành động/bố cục và yêu cầu chữ/thoại;
+không tự đổi model, ép chia panel hoặc cấm chữ đã được yêu cầu. Kiểm tra độ dài
+cuối trước quota; lưu lựa chọn cùng job, replay/saving recovery không tạo inference
+thứ hai. Nghiệm thu chất lượng ảnh thật vẫn tách khỏi kiểm thử API/DB giả lập cloud.
+
+**CONFIRMED — bổ sung theo yêu cầu chủ dự án 04/11/2026:** trang Tạo ảnh có
+chọn tỷ lệ và chủ đề/phong cách, vẫn một ảnh/lượt, không có bộ chọn số lượng.
+Thêm chế độ sáng/tối toàn giao diện. Theo xác nhận của chủ dự án, tỷ lệ thực hiện
+bằng thêm viền trắng giữ toàn bộ pixel ảnh sau tạo, không crop hoặc gọi AI thêm.
+Chủ đề được backend chuyển thành chỉ dẫn phong cách, lưu lựa chọn cùng job và
+giữ nguyên prompt gốc. Xem contract hiện hành cho enum, fingerprint, giới hạn và
+khôi phục request; các đoạn hoãn light mode/style/ratio cũ không áp dụng cho yêu
+cầu bổ sung này. Độ bám phong cách vẫn cần đánh giá ảnh thật.
+
+**CONFIRMED — 07/11/2026:** chủ dự án yêu cầu chuyển bộ chọn phong cách xuống
+dưới ô mô tả, dùng 8 thẻ ảnh minh họa, bố trí 4 cột × 2 hàng trên desktop và
+2 cột trên mobile. Giữ năm phong cách đã có (Màu nước, Điện ảnh, Ảnh chân thực,
+Minh họa, Anime), bổ sung Sơn dầu, 3D và Truyện tranh theo lựa chọn trực tiếp.
+“Theo mô tả của tôi” vẫn là lựa chọn riêng, mặc định không thêm preset.
+Chọn thẻ không gọi API; giữ payload, khóa và khôi phục lựa chọn cùng job/pending intent.
+
+**CONFIRMED — điều chỉnh tiếp theo cùng ngày:** thanh công cụ dưới khung nhập
+gồm Ví dụ, Phong cách, Khung hình và một nút Tạo ảnh. Hai bảng chọn chỉ mở khi
+bấm nút tương ứng; phong cách đã chọn hiện thành thẻ ảnh trong khung nhập và
+có thể bỏ chọn, không chèn/sửa văn bản prompt. Bộ đếm ký tự chuyển lên phía trên.
+Khung hình và nút tạo được chuyển khỏi panel bên phải, không tạo CTA thứ hai.
+
+**CONFIRMED — sửa bố cục theo ảnh mẫu tiếp theo:** vùng ảnh phong cách mở rộng
+trong luồng bố cục, phía trên khung nhập, không nổi đè lên textarea. Giữ vùng này
+mở khi chọn phong cách hoặc nhập mô tả để người dùng xem ảnh và gõ đồng thời.
+Danh sách cuộn riêng; nút Phong cách, nút đóng và Escape vẫn đóng được vùng chọn.
+
+**CONFIRMED — tinh chỉnh tiếp theo:** ô mô tả gọn 3 dòng mặc định, vẫn resize dọc;
+ảnh phong cách có chuyển động phóng/dịch nhẹ, chậm. Dừng khi hover/focus thẻ,
+tắt theo prefers-reduced-motion; không thay đổi prompt hoặc phát sinh inference.
+
+**CONFIRMED — 08/11/2026:** theo phản hồi tiếp theo, rút textarea còn 2 dòng
+mặc định. Bấm chọn phong cách (kể cả chọn lại hoặc chọn không preset) tự đóng
+bảng và giữ chip đã chọn. Tăng hiệu ứng pan/zoom ảnh cho rõ hơn, chu kỳ 6–8 giây,
+không dừng khi hover/focus thẻ; vẫn tôn trọng prefers-reduced-motion.
+
+**CONFIRMED — bổ sung 08/11:** hover ảnh phong cách zoom thêm nhẹ trong khung,
+không phóng thẻ hoặc làm dịch bố cục. Khi mở bảng, tự căn vùng soạn dưới topbar
+và giới hạn chiều cao danh sách theo viewport để giữ ô nhập/CTA trong tầm nhìn;
+danh sách cuộn riêng, cập nhật khi resize và tôn trọng giảm chuyển động.
+
+**CONFIRMED — Khung hình cùng cách trình bày 08/11:** thay danh sách dọc hẹp
+bằng 6 thẻ tỷ lệ trong bảng rộng bằng khung nhập, 3 cột × 2 hàng. Hình khung
+phóng nhẹ khi hover/focus, giữ đúng tỷ lệ; dùng chung cơ chế tự căn/giới hạn
+chiều cao với Phong cách. Chọn tỷ lệ tự đóng bảng và cập nhật nút Khung hình.
+
 ### 6.1. Xử lý prompt mặc định
+
+**CONFIRMED — ngoại lệ local 04/11/2026:** theo yêu cầu trực tiếp của chủ dự án
+khắc phục prompt tiếng Việt, Docker Compose local bật dịch Việt → Anh mặc định
+bằng adapter M2M100 hiện có
+trước FLUX. Giữ chính xác `originalPrompt`; chỉ `submittedPrompt` dùng bản dịch.
+Backend chạy trực tiếp mặc định tắt và production vẫn từ chối bật. Đây là
+thử nghiệm local của nhóm; triển khai production ở issue #25 vẫn chưa chốt.
+Không sửa nội dung lịch sử, tự thêm phong cách, đổi model ảnh hoặc tự gọi lại FLUX.
+Lỗi dịch/rỗng/quá dài phải dừng trước khi tạo job và giữ quota; bản dịch cần
+được đối chiếu chất lượng và usage riêng, chưa có kết quả ảnh live trong bản sửa.
+
+**CONFIRMED — sửa mất chỉ dẫn màu nước, 04/11/2026:** lần tạo do người dùng
+đối chiếu có `submittedPrompt` bỏ hẳn phần màu nước. Trong thử nghiệm dịch local,
+nếu prompt yêu cầu rõ `tranh màu nước` / `phong cách màu nước` / `với|theo phong cách
+màu nước` nhưng bản dịch thiếu từ watercolor/watercolour, giữ chỉ dẫn bằng tiền tố
+`Watercolor painting.` trước nội dung dịch. Không áp dụng cho mệnh đề phủ định,
+trích dẫn hoặc lựa chọn mơ hồ; không thêm chi tiết hình ảnh hay một model/call khác.
+Giới hạn2048 áp dụng sau bước này. Đây là bảo vệ cụ thể cho lỗi đã quan sát,
+không phải bộ kiểm chứng ngữ nghĩa tổng quát hoặc cam kết ảnh đúng100%.
+
+**CONFIRMED — ảnh tham chiếu màu nước của chủ dự án, 04/11/2026:** yêu cầu
+tiếp theo làm rõ nét cọ, màu loang trong, cạnh màu mềm và vân giấy. Với chỉ dẫn
+màu nước khẳng định được nhận diện ở trên, thay tiền tố ngắn bằng mô tả kỹ thuật
+minh họa vẽ tay bằng màu nước trên giấy có vân, màu trong, cạnh màu loang mềm,
+nét cọ và khoảng giấy trắng. Áp dụng kể cả bản dịch đã có từ watercolor;
+giữ phần mô tả nội dung sau tiền tố. Không tự lấy thêm nhà/cây/người/bối cảnh
+từ ảnh tham chiếu. Giới hạn/phủ định/quota và phạm vi thử local giữ như trên.
 
 1. Kiểm tra kiểu chuỗi và nội dung không rỗng sau trim.
 2. Chuẩn hóa khoảng trắng không cần thiết, loại ký tự điều khiển; không bỏ dấu hoặc tự sửa nội dung.
@@ -260,6 +357,8 @@ MVP chạy trên một laptop với thư mục dữ liệu bền vững. Khi tri
 
 ### 9.1. Collection
 
+> **Đối chiếu D2 — 02/11/2026 (CONFIRMED theo Issue #17):** `users.name` trong bảng lịch sử bên dưới chỉ tên hiển thị của người dùng. Field triển khai hiện hành là `users.displayName`; API và frontend cũng dùng `displayName`. Giữ `name` tại đây để đối chiếu bản đề xuất gốc, không dùng nó làm field hoặc alias API. Xem [ánh xạ và bằng chứng triển khai](docs/backend/database-design.md#user-display-name-contract). Cập nhật này chỉ làm rõ tài liệu, không đổi schema hoặc migrate dữ liệu.
+
 | Collection | Trường chính |
 |---|---|
 | users | `_id`, `name`, `email`, `passwordHash`, `activeGenerationId`, `lastGenerationAt`, `createdAt`, `updatedAt` |
@@ -334,7 +433,7 @@ Tất cả API dưới đây, ngoại trừ đăng ký/đăng nhập, yêu cầu
 | GET | `/api/usage/me` | Số lượt còn và thời điểm reset |
 | GET | `/api/stats/me` | P1: thống kê cá nhân |
 
-Request tạo ảnh chỉ cần `{ "prompt": "..." }`. Frontend không được tự truyền API key hoặc mở rộng model, steps, số ảnh tùy ý.
+Request tạo ảnh văn bản dùng `{ "prompt": "..." }`. Nếu có ảnh tham chiếu (tối đa4), dùng multipart với `prompt`, `aspectRatio`, `style`, các field lặp `referenceImageSha256` và `referenceImage` theo thứ tự. Frontend không được tự truyền API key, provider/model, steps hoặc số ảnh kết quả tùy ý.
 
 Response tạo job: HTTP 202, `{ "success": true, "data": { "id": "...", "status": "queued" } }`.
 
