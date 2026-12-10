@@ -31,7 +31,7 @@
 }
 
 .register-form .login-field > label {
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .register-form .login-field__control {
@@ -41,7 +41,7 @@
 .register-form .login-field__control input {
   min-height: 44px;
   padding-block: 8px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .register-form .login-password-toggle {
@@ -64,7 +64,7 @@
 .register-card .register-login {
   justify-content: flex-start;
   margin-top: 12px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .register-login-link {
@@ -134,7 +134,7 @@
   }
 
   .register-heading > p {
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.5;
   }
 
