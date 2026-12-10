@@ -7,6 +7,8 @@ Ngày30/10/2026. Task hiện tại đã được user yêu cầu thực thi theo
 
 Chủ dự án cho phép mở tính năng cuộc tạo ảnh (kiểu hội thoại) trước khi nghiệm thu toàn bộ phạm vi gốc. Backend có collection `threads`, `generations.threadId`/`continuedFromImageId`, endpoint `GET/PATCH/DELETE /threads/:id`, `GET /threads`, `GET /threads/:id/generations`, `POST /threads/:id/fork` và `threadId` trong `POST /generations` (xem [api-contract](../backend/api-contract.md)). Giới hạn: một job chưa xong mỗi cuộc, tối đa 3 job chưa xong mỗi user (`TOO_MANY_ACTIVE_GENERATIONS`), cooldown 3 giây giữa hai lần gửi (`GENERATION_IN_PROGRESS`); worker xử lý song song mặc định 3 (`GENERATION_WORKER_CONCURRENCY`, 1–4). Ẩn cuộc chỉ đặt `hiddenAt`, không gỡ khóa; job đang chạy vẫn hoàn tất và giải phóng khóa. Tách cuộc không tạo job/không trừ lượt. Chỉ có kiểm thử integration với provider/storage stub và MongoDB in-memory; **chưa kiểm thử live** với Cloudflare/Cloudinary.
 
+Ghi chú vận hành: `GENERATION_WORKER_CONCURRENCY` (1–4, mặc định 3) — đo RAM trên VM 1 GB khi chạy đủ job song song, hạ xuống 2 nếu thiếu. Production với `MONGOOSE_AUTO_INDEX=false` phải chạy `npm run db:indexes` sau khi build backend để tạo `threads_user_activity` và `generations_user_thread`. Worker không xóa file ảnh đầu vào của job có ObjectId trẻ hơn 10 phút (accept có thể chưa commit).
+
 
 ## Ảnh tham chiếu — 08/11/2026 (CONFIRMED theo yêu cầu triển khai)
 
