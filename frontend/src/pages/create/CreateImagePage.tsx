@@ -5,6 +5,7 @@ import Icon from "../../components/ui/Icon";
 import PromptEditor from "../../components/create/PromptEditor";
 import ThreadSidebar from "../../components/create/ThreadSidebar";
 import ThreadTimeline from "../../components/create/ThreadTimeline";
+import MotionPreview from "../../components/create/MotionPreview";
 import { validatePrompt } from "../../domain/prompt";
 import "./CreateImagePage.css";
 import "../../components/create/ChatCreate.css";
@@ -86,6 +87,7 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
   const [referenceImage, setReferenceImage] = useState<File[]>([]);
   const [posting, setPosting] = useState(false);
   const [forkingId, setForkingId] = useState<string | null>(null);
+  const [motionImage, setMotionImage] = useState<string | null>(null);
   const [usageRefreshKey, setUsageRefreshKey] = useState(0);
   const usage = useResource<UsageRecord>("/usage/me", usageRefreshKey);
   const stats = useResource<StatsRecord>("/stats/me", usageRefreshKey);
@@ -333,7 +335,7 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
           ) : (
             <ThreadTimeline key={threadId ?? "new"} entries={timeline.entries} thread={timeline.thread}
               hasOlder={timeline.hasOlder} loadOlder={timeline.loadOlder} onFork={(id) => { void fork(id); }}
-              forkingId={forkingId} seedImage={timeline.seedImage} seedDeleted={timeline.seedDeleted}
+              forkingId={forkingId} onMotion={setMotionImage} seedImage={timeline.seedImage} seedDeleted={timeline.seedDeleted}
               empty={
                 <div className="chat-state">
                   <Icon name="wand" size={20} />
@@ -374,6 +376,7 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
           </div>
         </section>
       </div>
+      {motionImage && <MotionPreview imageId={motionImage} onClose={() => setMotionImage(null)} />}
     </DashboardLayout>
   );
 }

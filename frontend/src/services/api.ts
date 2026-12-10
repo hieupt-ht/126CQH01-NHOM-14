@@ -21,7 +21,7 @@ export async function api<T>(
     !["/auth/login", "/auth/register"].includes(path) &&
     !csrfToken
   ) {
-    const result = await api<{ csrfToken: string }>("/auth/csrf");
+    const result = await api<{ csrfToken: string }>("/auth/csrf", { signal: options.signal });
     csrfToken = result.csrfToken;
   }
   const headers = new Headers(options.headers);

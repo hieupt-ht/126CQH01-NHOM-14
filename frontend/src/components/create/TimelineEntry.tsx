@@ -30,9 +30,10 @@ const timeFormat = new Intl.DateTimeFormat("vi-VN", {
 });
 const secondsFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 
-export default function TimelineEntry({ job, onFork, forking }: {
+export default function TimelineEntry({ job, onFork, onMotion, forking }: {
   job: GenerationRecord;
   onFork(generationId: string): void;
+  onMotion?(imageId: string): void;
   forking: boolean;
 }) {
   const imageUrl = job.imageId ? "/api/v1/images/" + encodeURIComponent(job.imageId) : "";
@@ -96,6 +97,11 @@ export default function TimelineEntry({ job, onFork, forking }: {
               aria-busy={forking} onClick={() => onFork(job.id)}>
               <Icon name="copy" size={14} />{forking ? "Đang tách…" : "Tách cuộc từ ảnh này"}
             </button>
+            {onMotion && (
+              <button type="button" className="studio-button studio-button--subtle" onClick={() => onMotion(job.imageId!)}>
+                <Icon name="sparkles" size={14} />Tạo ảnh động
+              </button>
+            )}
           </div>
         )}
       </div>

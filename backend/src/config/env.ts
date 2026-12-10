@@ -22,6 +22,9 @@ export interface AppConfig {
   sessionCookieSameSite: SameSitePolicy;
   sessionCookieSecure: boolean;
   generationEnabled: boolean;
+  geminiVideoKey?: string;
+  huggingFaceToken?: string;
+  geminiVideoModel: string;
   promptTranslationEnabled: boolean;
   cloudflareAccountId?: string;
   cloudflareApiToken?: string;
@@ -130,6 +133,13 @@ export function validateEnv(source: EnvSource = process.env): AppConfig {
       if (!source[key]?.trim()) throw new EnvironmentValidationError(key + ' is required when GENERATION_ENABLED=true.');
     if (!/^[a-f0-9]{32}$/i.test(source.CLOUDFLARE_ACCOUNT_ID!.trim())) throw new EnvironmentValidationError('CLOUDFLARE_ACCOUNT_ID is invalid.');
   }
+  // Motion video is always available in development; other environments must opt in explicitly.
+  const videoEnabled = nodeEnv === 'development' || readBoolean(source, 'VIDEO_ENABLED', false);
+  if (nodeEnv !== 'development' && videoEnabled) {
+    for (const key of ['GEMINI_VIDEO_API_KEY', 'HUGGINGFACE_TOKEN', ...cloudKeys])
+      if (!source[key]?.trim()) throw new EnvironmentValidationError(key + ' is required when VIDEO_ENABLED=true.');
+    if (!/^hf_[A-Za-z0-9]+$/.test(source.HUGGINGFACE_TOKEN!.trim())) throw new EnvironmentValidationError('HUGGINGFACE_TOKEN is invalid.');
+  }
   const cloudinaryAccountAlias = source.CLOUDINARY_ACCOUNT_ALIAS?.trim() || 'demo-primary';
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(cloudinaryAccountAlias)) throw new EnvironmentValidationError('CLOUDINARY_ACCOUNT_ALIAS is invalid.');
   const cookieName = source.SESSION_COOKIE_NAME?.trim() || 'flux_session';
@@ -152,6 +162,9 @@ export function validateEnv(source: EnvSource = process.env): AppConfig {
     sessionCookieSameSite: sameSiteRaw as SameSitePolicy,
     sessionCookieSecure,
     generationEnabled, promptTranslationEnabled, storageNamespace,
+    geminiVideoKey: videoEnabled ? source.GEMINI_VIDEO_API_KEY?.trim() || undefined : undefined,
+    huggingFaceToken: videoEnabled ? source.HUGGINGFACE_TOKEN?.trim() || undefined : undefined,
+    geminiVideoModel: source.GEMINI_VIDEO_MODEL?.trim() || "gemini-omni-1.2-flash",
     cloudflareAccountId: source.CLOUDFLARE_ACCOUNT_ID?.trim(), cloudflareApiToken: source.CLOUDFLARE_API_TOKEN?.trim(),
     cloudinaryCloudName: source.CLOUDINARY_CLOUD_NAME?.trim() || undefined,
     cloudinaryApiKey: source.CLOUDINARY_API_KEY?.trim() || undefined,

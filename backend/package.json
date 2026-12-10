@@ -18,6 +18,8 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@google/genai": "^3.8.0",
+    "@gradio/client": "^2.9.0",
     "argon2": "^0.45.1",
     "cloudinary": "^2.11.0",
     "cors": "^2.8.6",
