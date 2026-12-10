@@ -14,6 +14,7 @@ export interface User {
   passwordHash: string;
   status: UserStatus;
   activeGenerationId: Types.ObjectId | null;
+  activeGenerationCount: number;
   lastGenerationAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -28,6 +29,7 @@ const userSchema = new Schema<User>(
     passwordHash: { type: String, required: true, select: false },
     status: { type: String, enum: USER_STATUSES, default: 'active', required: true },
     activeGenerationId: { type: Schema.Types.ObjectId, ref: 'Generation', default: null },
+    activeGenerationCount: { type: Number, default: 0, min: 0, max: 3 },
     lastGenerationAt: { type: Date, default: null },
     avatar: { type: new Schema({
       storage: { type: new Schema({ provider: { type: String, required: true }, accountAlias: String, container: String, key: { type: String, required: true }, version: String, deliveryMode: { type: String, enum: ['private'], required: true } }, { _id: false }), required: true },

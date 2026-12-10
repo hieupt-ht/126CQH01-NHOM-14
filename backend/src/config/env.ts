@@ -34,6 +34,7 @@ export interface AppConfig {
   storageNamespace: string;
   dailyUserLimit: number;
   dailyAppLimit: number;
+  generationWorkerConcurrency: number;
   imageStorageDir: string;
 }
 
@@ -159,6 +160,7 @@ export function validateEnv(source: EnvSource = process.env): AppConfig {
     cloudinaryTimeoutMs: readInteger(source, 'CLOUDINARY_TIMEOUT_MS', 30000, 1000, 120000),
     maxImageUploadMb: readInteger(source, 'MAX_IMAGE_UPLOAD_MB', DEFAULT_MAX_IMAGE_UPLOAD_MB, 1, MAX_IMAGE_UPLOAD_MB),
     dailyUserLimit: readInteger(source, 'DAILY_USER_LIMIT', 20, 1, 100), dailyAppLimit: readInteger(source, 'DAILY_APP_LIMIT', 20, 1, 100),
+    generationWorkerConcurrency: readInteger(source, 'GENERATION_WORKER_CONCURRENCY', 3, 1, 4),
     imageStorageDir: resolve(source.IMAGE_STORAGE_DIR?.trim() || 'data/images'),
   };
 }

@@ -10,7 +10,7 @@ import sharp from "sharp";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import { createApp } from "../../src/app.js";
 import { AppError } from "../../src/errors/app-error.js";
-import { createDeclaredIndexes, DailyUsageModel, GenerationModel, ImageModel, UserModel } from "../../src/models/index.js";
+import { createDeclaredIndexes, DailyUsageModel, GenerationModel, ImageModel, ThreadModel, UserModel } from "../../src/models/index.js";
 import { GenerationService } from "../../src/modules/generations/service.js";
 import { applyImageStyle } from "../../src/modules/generations/presentation.js";
 import { StorageRegistry, type ImageStorage } from "../../src/storage/storage.js";
@@ -94,7 +94,7 @@ test("three presets: real HTTP/replica set, translation, replay, private deliver
     async function assertNoReservation(user: Account) {
       assert.equal(await GenerationModel.countDocuments({ userId: user.id }), 0);
       assert.equal(await DailyUsageModel.countDocuments({ scopeType: "user", scopeId: user.id }), 0);
-      assert.equal((await UserModel.findById(user.id))!.activeGenerationId, null);
+      assert.equal((await UserModel.findById(user.id))!.activeGenerationCount, 0);
     }
     const other = await account("other@presets.example.test");
     for (const style of ["oil-painting", "3d", "comic"] as const) {
@@ -160,7 +160,7 @@ test("three presets: real HTTP/replica set, translation, replay, private deliver
         assert.equal(inferencePrompts.length, callsBefore + 1);
         assert.equal(inferencePrompts.at(-1), job.submittedPrompt);
         assert.equal(await ImageModel.countDocuments({ generationId: dto.id }), 0);
-        assert.equal((await UserModel.findById(user.id))!.activeGenerationId?.toString(), dto.id);
+        assert.equal((await ThreadModel.findById((await GenerationModel.findById(dto.id))!.threadId))!.activeGenerationId?.toString(), dto.id);
 
         // Expire only this isolated job's lease. Fresh worker must use its durable bytes.
         await GenerationModel.updateOne({ _id: dto.id }, { $set: { "lease.expiresAt": new Date(0) } });
@@ -172,7 +172,7 @@ test("three presets: real HTTP/replica set, translation, replay, private deliver
         assert.equal(completed!.settings.style, style);
         assert.equal(inferencePrompts.length, callsBefore + 1);
         assert.equal(translatedInputs.length, translationsBefore + 2);
-        assert.equal((await UserModel.findById(user.id))!.activeGenerationId, null);
+        assert.equal((await UserModel.findById(user.id))!.activeGenerationCount, 0);
         const image = await ImageModel.findOne({ generationId: dto.id });
         assert.ok(image);
         assert.equal(await ImageModel.countDocuments({ generationId: dto.id }), 1);

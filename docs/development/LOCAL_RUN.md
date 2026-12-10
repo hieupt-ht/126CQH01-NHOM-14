@@ -91,6 +91,11 @@ Mở <http://localhost:5173/login>. Đăng nhập ở chế độ preview chỉ 
 - **Lỗi Origin:** dùng đúng URL `http://localhost:5173`, không đổi sang `127.0.0.1` khi chưa đổi `FRONTEND_ORIGIN`.
 - **MongoDB đã có dữ liệu:** giá trị `MONGO_INITDB_ROOT_*` không đổi mật khẩu của database đã khởi tạo. Không xóa volume để chữa lỗi; xem [Docker local](DOCKER_SETUP.md) và hỏi người phụ trách dữ liệu trước khi xử lý.
 
+## Vận hành cuộc tạo ảnh (threads)
+
+- `GENERATION_WORKER_CONCURRENCY` (1–4, mặc định 3) là số job worker xử lý song song. Trên VM 1 GB RAM, đo RAM khi chạy đủ 3 job (ảnh tham chiếu và `sharp` tốn bộ nhớ); nếu thiếu, hạ xuống `2`.
+- Production đặt `MONGOOSE_AUTO_INDEX=false` (mặc định khi `NODE_ENV=production`) nên Mongoose không tự tạo index. Sau khi build backend, chạy `npm run db:indexes` (script `dist/scripts/create-indexes.js`) để tạo index mới `threads_user_activity` (collection `threads`) và `generations_user_thread` (collection `generations`). Kiểm tra đúng database trước khi chạy.
+
 ## Trạng thái và giới hạn
 
 Docker local dùng một MongoDB replica set node, phù hợp phát triển/demo, không phải high availability hay production. Generation/cloud live chưa được xác minh trong hướng dẫn này. Không có thao tác nào ở đây yêu cầu commit `.env` hoặc gửi credential ra ngoài.

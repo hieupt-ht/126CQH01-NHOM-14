@@ -15,6 +15,7 @@ import {
   ImageModel,
   GenerationModel,
   DailyUsageModel,
+  ThreadModel,
 } from "../../src/models/index.js";
 import { GenerationService } from "../../src/modules/generations/service.js";
 import { CloudflarePromptTranslator } from "../../src/providers/prompt-translation.js";
@@ -373,8 +374,9 @@ test(
       );
       await UserModel.updateOne(
         { _id: user._id },
-        { $set: { activeGenerationId: null } },
+        { $set: { activeGenerationCount: 0 } },
       );
+      await ThreadModel.updateMany({}, { $set: { activeGenerationId: null } });
       await assert.rejects(
         one.accept(user._id, "quota-request-key-3", "third"),
         (error: unknown) =>
@@ -582,7 +584,7 @@ test(
         (error: unknown) => error instanceof AppError && error.code === "PROMPT_TRANSLATION_INCOMPLETE" && error.statusCode === 422);
       assert.equal(await GenerationModel.countDocuments({ userId: actualCooldownUser._id }), 0);
       assert.equal(await DailyUsageModel.countDocuments({ scopeId: String(actualCooldownUser._id) }), 0);
-      assert.equal((await UserModel.findById(actualCooldownUser._id))!.activeGenerationId, null);
+      assert.equal((await UserModel.findById(actualCooldownUser._id))!.activeGenerationCount, 0);
       assert.equal((await DailyUsageModel.findOne({ scopeType: "application", scopeId: "app", dateKey: new Date().toISOString().slice(0, 10) }))!.reservedRequests, appBeforeMeaning);
       assert.equal(meaningInferences, 0);
       omitMeaning = false;
@@ -622,7 +624,8 @@ test(
         { userLimit: 5, appLimit: 20, cooldownMs: 15000, checkpointDir: temp },
       );
       await cooldownService.accept(cooldownAccount._id, "cooldown-request-key-1", "first");
-      await UserModel.updateOne({ _id: cooldownAccount._id }, { $set: { activeGenerationId: null } });
+      await UserModel.updateOne({ _id: cooldownAccount._id }, { $set: { activeGenerationCount: 0 } });
+      await ThreadModel.updateMany({}, { $set: { activeGenerationId: null } });
       await assert.rejects(
         cooldownService.accept(cooldownAccount._id, "cooldown-request-key-2", "second"),
         (error: unknown) => error instanceof Error && "code" in error && error.code === "GENERATION_IN_PROGRESS",

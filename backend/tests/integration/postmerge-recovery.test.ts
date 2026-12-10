@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import mongoose from "mongoose";
 import sharp from "sharp";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
-import { createDeclaredIndexes, DailyUsageModel, GenerationModel, ImageModel, UserModel } from "../../src/models/index.js";
+import { createDeclaredIndexes, DailyUsageModel, GenerationModel, ImageModel, ThreadModel, UserModel } from "../../src/models/index.js";
 import { GenerationService } from "../../src/modules/generations/service.js";
 import type { ImageStorage } from "../../src/storage/storage.js";
 
@@ -72,14 +72,16 @@ test("post-merge recovery: expired lease, restart, saving cap and cleanup backof
       assert.equal((await DailyUsageModel.findOne({ scopeType: "application" }))!.reservedRequests, 1);
       const userCounters = await DailyUsageModel.find({ scopeType: "user", scopeId: { $in: users.map((user) => String(user._id)) } });
       assert.equal(userCounters.reduce((sum, item) => sum + item.reservedRequests, 0), 1);
-      assert.equal(await UserModel.countDocuments({ _id: { $in: users.map((user) => user._id) }, activeGenerationId: { $ne: null } }), 1);
+      assert.equal(await UserModel.countDocuments({ _id: { $in: users.map((user) => user._id) }, activeGenerationCount: 1 }), 1);
+      assert.equal(await UserModel.countDocuments({ _id: { $in: users.map((user) => user._id) }, activeGenerationCount: { $ne: 0 } }), 1);
       assert.equal(inference, 0);
       // Retire only these isolated queued fixtures before later worker scenarios.
       await GenerationModel.updateMany(scope, { $set: { status: "failed" } });
-      await UserModel.updateMany({ _id: { $in: users.map((user) => user._id) } }, { $set: { activeGenerationId: null } });
+      await UserModel.updateMany({ _id: { $in: users.map((user) => user._id) } }, { $set: { activeGenerationCount: 0 } });
+      await ThreadModel.updateMany({ userId: { $in: users.map((user) => user._id) } }, { $set: { activeGenerationId: null } });
     });
 
-    await t.test("one active lock wins even with five user slots available", async () => {
+    await t.test("one thread lock wins even with five user slots available", async () => {
       const user = await UserModel.create({ displayName: "Active lock fixture", email: "active-race@example.test", passwordHash: "unused-fixture-hash" });
       const noCloud: ImageStorage = {
         async put() { throw new Error("No uploads in active race"); },
@@ -88,15 +90,17 @@ test("post-merge recovery: expired lease, restart, saving cap and cleanup backof
       };
       const service = new GenerationService({ async generate() { throw new Error("No inference in active race"); } },
         noCloud, { userLimit: 5, appLimit: 100, cooldownMs: 0, checkpointDir: join(temp, "active-race") });
-      const outcomes = await Promise.allSettled([0, 1].map((index) => service.accept(user._id, "active-race-request-key-" + index, "Synthetic concurrent active lock")));
+      const thread = await ThreadModel.create({ userId: user._id, title: "Active lock thread", lastActivityAt: new Date() });
+      const outcomes = await Promise.allSettled([0, 1].map((index) => service.accept(user._id, "active-race-request-key-" + index, "Synthetic concurrent active lock", undefined, undefined, undefined, thread._id)));
       assert.equal(outcomes.filter((value) => value.status === "fulfilled").length, 1);
       const rejected = outcomes.find((value) => value.status === "rejected");
       assert.ok(rejected?.status === "rejected");
-      assert.equal(rejected.reason.code, "GENERATION_IN_PROGRESS");
+      assert.equal(rejected.reason.code, "THREAD_BUSY");
       assert.equal(await GenerationModel.countDocuments({ userId: user._id }), 1);
       assert.equal((await DailyUsageModel.findOne({ scopeType: "user", scopeId: String(user._id) }))!.reservedRequests, 1);
       await GenerationModel.updateMany({ userId: user._id }, { $set: { status: "failed" } });
-      await UserModel.updateOne({ _id: user._id }, { $set: { activeGenerationId: null } });
+      await UserModel.updateOne({ _id: user._id }, { $set: { activeGenerationCount: 0 } });
+      await ThreadModel.updateMany({ userId: user._id }, { $set: { activeGenerationId: null } });
     });
 
     await t.test("expired processing lease needs review without a second inference or quota refund", async () => {
@@ -113,7 +117,7 @@ test("post-merge recovery: expired lease, restart, saving cap and cleanup backof
       assert.equal(job!.status, "needs_review");
       assert.equal(job!.error!.code, "RESULT_UNCERTAIN");
       assert.equal(job!.lease, null);
-      assert.equal((await UserModel.findById(f.user._id))!.activeGenerationId, null);
+      assert.equal((await UserModel.findById(f.user._id))!.activeGenerationCount, 0);
       assert.equal(await f.reserved(), 1);
       assert.equal(f.state.inference, 0);
       assert.equal(f.state.puts, 0);
@@ -150,7 +154,7 @@ test("post-merge recovery: expired lease, restart, saving cap and cleanup backof
       assert.equal(f.state.inference, 1);
       assert.equal(f.state.puts, 3);
       assert.equal(await ImageModel.countDocuments({ generationId: f.job._id }), 0);
-      assert.equal((await UserModel.findById(f.user._id))!.activeGenerationId, null);
+      assert.equal((await UserModel.findById(f.user._id))!.activeGenerationCount, 0);
       assert.equal(await f.reserved(), 1);
       await access(join(f.checkpointDir, String(f.job._id) + ".bin"));
     });

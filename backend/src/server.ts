@@ -36,7 +36,7 @@ export async function startServer(config: AppConfig = validateEnv()): Promise<Se
     const storage = hasStorage ? new CloudinaryImageStorage(getCloudinaryClient(), config.cloudinaryAccountAlias, config.storageNamespace, config.maxImageUploadMb, config.cloudinaryTimeoutMs) : undefined;
     const registry = new StorageRegistry(storage ? new Map([['cloudinary:' + config.cloudinaryAccountAlias, storage]]) : new Map());
     const generations = storage ? new GenerationService(new CloudflareProvider(config.cloudflareAccountId ?? '', config.cloudflareApiToken ?? ''), storage,
-      { userLimit: config.dailyUserLimit, appLimit: config.dailyAppLimit, cooldownMs: 15000, checkpointDir: config.imageStorageDir }, registry, config.generationEnabled,
+      { userLimit: config.dailyUserLimit, appLimit: config.dailyAppLimit, cooldownMs: 3000, checkpointDir: config.imageStorageDir, workerConcurrency: config.generationWorkerConcurrency }, registry, config.generationEnabled,
       config.promptTranslationEnabled && config.cloudflareAccountId && config.cloudflareApiToken
         ? new CloudflarePromptTranslator(config.cloudflareAccountId, config.cloudflareApiToken)
         : undefined,

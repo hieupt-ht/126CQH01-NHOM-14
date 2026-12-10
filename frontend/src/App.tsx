@@ -14,7 +14,10 @@ function PageRoutes() {
   const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
   if (pathname === "/login") return <LoginPage />;
   if (pathname === "/register") return <RegisterPage />;
-  if (pathname === "/app/create") return <CreateImagePage />;
+  if (pathname === "/app/create") return <CreateImagePage threadId={null} />;
+  const threadMatch = pathname.match(/^\/app\/create\/([a-f0-9]{24})$/i);
+  if (threadMatch) return <CreateImagePage key={threadMatch[1]} threadId={threadMatch[1]} />;
+  if (pathname.startsWith("/app/create/")) return <NotFoundPage />;
   if (pathname === "/app/library") return <LibraryPage />;
   if (pathname === "/app/history") return <HistoryPage />;
   if (pathname === "/app/settings") return <AccountSettingsPage />;
