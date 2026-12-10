@@ -8,8 +8,10 @@ import {
   DailyUsageModel,
   GenerationModel,
   ImageModel,
-  UserModel,
+  ThreadModel,
 } from "../../models/index.js";
+import { acquireGenerationLocks, reconcileGenerationLocks, releaseGenerationLocks } from "./locks.js";
+import { threadTitleFromPrompt } from "../threads/title.js";
 import { AppError } from "../../errors/app-error.js";
 import type { GenerationDocument } from "../../models/generation.model.js";
 import type { NormalizedReferenceImage } from "./reference-image.js";
@@ -30,12 +32,14 @@ export type GenerationOptions = {
   appLimit: number;
   cooldownMs: number;
   checkpointDir: string;
+  workerConcurrency?: number;
 };
 const TEXT_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 const REFERENCE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
 export class GenerationService {
   private workerId = randomUUID();
   private running = false;
+  private locksReconciled = false;
   private timer?: ReturnType<typeof setTimeout>;
   constructor(
     private provider: ImageProvider,
@@ -79,6 +83,7 @@ export class GenerationService {
     presentation: Presentation = DEFAULT_PRESENTATION,
     referenceImage?: NormalizedReferenceImage | NormalizedReferenceImage[],
     expectedReferenceSha256?: string | string[],
+    threadId?: Types.ObjectId | null,
   ) {
     const referenceImages = referenceImage ? (Array.isArray(referenceImage) ? referenceImage : [referenceImage]) : [];
     const expectedHashes = expectedReferenceSha256 === undefined ? undefined : Array.isArray(expectedReferenceSha256) ? expectedReferenceSha256 : [expectedReferenceSha256];
@@ -91,7 +96,10 @@ export class GenerationService {
     const intent = presentation.aspectRatio === "auto" && presentation.style === "none"
       ? (referenceSha256 ? JSON.stringify([prompt, presentation.aspectRatio, presentation.style, ...(referenceSha256.length === 1 ? [referenceSha256[0]] : [referenceSha256])]) : prompt)
       : JSON.stringify([prompt, presentation.aspectRatio, presentation.style, ...(referenceSha256 ? (referenceSha256.length === 1 ? [referenceSha256[0]] : [referenceSha256]) : [])]);
-    const fingerprint = createHash("sha256").update(intent).digest("hex");
+    // The thread is part of intent only when the caller names one ("new" for an explicit new
+    // thread), so fingerprints of jobs accepted before threads existed stay unchanged.
+    const threadIntent = threadId === undefined ? intent : JSON.stringify([intent, threadId ? String(threadId) : "new"]);
+    const fingerprint = createHash("sha256").update(threadIntent).digest("hex");
     const replay = await GenerationModel.findOne({ userId, requestKey });
     if (replay) return this.matchReplay(replay, fingerprint, prompt, presentation, referenceSha256);
     if (referenceSha256?.length && !referenceImages.length)
@@ -140,29 +148,22 @@ export class GenerationService {
           this.matchReplay(existing, fingerprint, prompt, presentation, referenceSha256);
           return;
         }
-        const user = await UserModel.findOneAndUpdate(
-          {
-            _id: userId,
-            status: "active",
-            activeGenerationId: null,
-            $or: [
-              { lastGenerationAt: null },
-              {
-                lastGenerationAt: {
-                  $lte: new Date(Date.now() - this.options.cooldownMs),
-                },
-              },
-            ],
-          },
-          { $set: { activeGenerationId: id, lastGenerationAt: now } },
-          { session, returnDocument: "after" },
-        );
-        if (!user)
-          throw new AppError(
-            409,
-            "GENERATION_IN_PROGRESS",
-            "Đang có yêu cầu hoặc bạn đang tạo quá nhanh.",
+        let jobThreadId: Types.ObjectId;
+        if (threadId) {
+          const thread = await ThreadModel.findOne({ _id: threadId, userId, hiddenAt: null }).session(session);
+          if (!thread) throw new AppError(404, "NOT_FOUND", "Không tìm thấy cuộc tạo ảnh.");
+          jobThreadId = thread._id;
+        } else {
+          const [thread] = await ThreadModel.create(
+            [{ userId, title: threadTitleFromPrompt(prompt), lastActivityAt: now }],
+            { session },
           );
+          jobThreadId = thread._id;
+        }
+        await acquireGenerationLocks(
+          { userId, threadId: jobThreadId, generationId: id, now, cooldownMs: this.options.cooldownMs },
+          session,
+        );
         for (const [scopeType, scopeId, limit] of [
           ["user", String(userId), this.options.userLimit],
           ["application", "app", this.options.appLimit],
@@ -189,6 +190,7 @@ export class GenerationService {
             {
               _id: id,
               userId,
+              threadId: jobThreadId,
               requestKey,
               requestFingerprint: fingerprint,
               originalPrompt: prompt,
@@ -231,6 +233,10 @@ export class GenerationService {
     const tick = async () => {
       this.running = true;
       try {
+        if (!this.locksReconciled) {
+          await reconcileGenerationLocks();
+          this.locksReconciled = true;
+        }
         await this.runOnce();
         await this.cleanup();
       } catch {
@@ -281,11 +287,7 @@ export class GenerationService {
       );
       if (job) {
         transitioned = true;
-        await UserModel.updateOne(
-          { _id: job.userId, activeGenerationId: id },
-          { $set: { activeGenerationId: null } },
-          { session },
-        );
+        await releaseGenerationLocks(job, session);
       }
     });
     if (transitioned) await this.removeReferenceImage(id);
@@ -482,11 +484,7 @@ export class GenerationService {
           },
           { session },
         );
-        await UserModel.updateOne(
-          { _id: job.userId, activeGenerationId: job._id },
-          { $set: { activeGenerationId: null } },
-          { session },
-        );
+        await releaseGenerationLocks(job, session);
       });
       await unlink(path).catch(() => undefined);
     } catch (error) {
@@ -576,11 +574,7 @@ export class GenerationService {
           { session },
         );
       }
-      await UserModel.updateOne(
-        { _id: job.userId, activeGenerationId: id },
-        { $set: { activeGenerationId: null } },
-        { session },
-      );
+      await releaseGenerationLocks(job, session);
     });
     if (transitioned) await this.removeReferenceImage(id);
   }
