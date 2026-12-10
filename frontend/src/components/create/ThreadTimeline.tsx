@@ -8,7 +8,7 @@ import type { ThreadRecord } from "../../services/threads";
 const BOTTOM_SLACK_PX = 80;
 
 export default function ThreadTimeline({
-  entries, thread, hasOlder, loadOlder, onFork, forkingId = null, seedImage = null, seedDeleted = false, empty,
+  entries, thread, hasOlder, loadOlder, onFork, onMotion, forkingId = null, seedImage = null, seedDeleted = false, empty,
 }: {
   entries: GenerationRecord[];
   thread: ThreadRecord | null;
@@ -16,6 +16,8 @@ export default function ThreadTimeline({
   /** Resolves to the number of entries prepended. */
   loadOlder(): Promise<number>;
   onFork(generationId: string): void;
+  /** Opens the motion (ảnh động) dialog for a saved image. */
+  onMotion?(imageId: string): void;
   forkingId?: string | null;
   seedImage?: ImageRecord | null;
   seedDeleted?: boolean;
@@ -133,7 +135,7 @@ export default function ThreadTimeline({
         {entries.length === 0 && !forked ? empty : (
           <ol className="chat-timeline__list">
             {entries.map((job) => (
-              <TimelineEntry key={job.id} job={job} onFork={onFork} forking={forkingId === job.id} />
+              <TimelineEntry key={job.id} job={job} onFork={onFork} onMotion={onMotion} forking={forkingId === job.id} />
             ))}
           </ol>
         )}

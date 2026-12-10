@@ -1,3 +1,5 @@
+import { VideoExperiment } from "./modules/video/video.js";
+import { VideoStorage } from "./modules/video/video-storage.js";
 import { GenerationService } from './modules/generations/service.js';
 import { AvatarService } from './modules/profile/avatar.js';
 import { CloudflareProvider } from './providers/cloudflare.js';
@@ -41,7 +43,8 @@ export async function startServer(config: AppConfig = validateEnv()): Promise<Se
         ? new CloudflarePromptTranslator(config.cloudflareAccountId, config.cloudflareApiToken)
         : undefined,
       config.promptTranslationEnabled) : undefined;
-    const server = createApp(config, { generations: config.generationEnabled ? generations : undefined, avatars: storage ? new AvatarService(storage, registry) : undefined, registry, userLimit: config.dailyUserLimit, appLimit: config.dailyAppLimit }).listen(config.port, '0.0.0.0');
+    const videoStorage = hasStorage ? new VideoStorage(getCloudinaryClient(), config.storageNamespace, config.cloudinaryTimeoutMs) : undefined;
+    const server = createApp(config, { video: config.geminiVideoKey && storage ? new VideoExperiment(config.geminiVideoKey, config.geminiVideoModel, registry, config.huggingFaceToken, videoStorage) : undefined, generations: config.generationEnabled ? generations : undefined, avatars: storage ? new AvatarService(storage, registry) : undefined, registry, userLimit: config.dailyUserLimit, appLimit: config.dailyAppLimit }).listen(config.port, '0.0.0.0');
     if (generations) { workers.set(server, generations); generations.start(); }
     await once(server, 'listening');
     console.info(`Backend listening on port ${config.port}.`);

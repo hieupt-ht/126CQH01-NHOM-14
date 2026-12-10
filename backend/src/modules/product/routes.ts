@@ -28,7 +28,10 @@ import { MAX_REFERENCE_IMAGE_BYTES, normalizeReferenceImage } from "../generatio
 import { createThreadRouter } from "../threads/routes.js";
 import { cursorFor, jobDto, objectId, pageQuery, visibleThreadIdsOf } from "./http-helpers.js";
 
+import type { VideoExperiment } from "../video/video.js";
+
 export type ProductDependencies = {
+  video?: VideoExperiment;
   avatars?: AvatarService;
   generations?: GenerationService;
   registry?: StorageRegistry;
@@ -93,6 +96,37 @@ export function createProductRouter(
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy hình ảnh.");
     return image;
   }
+  router.post("/images/:id/motion-suggestion", async (request, response) => {
+    if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình Gemini trong backend.");
+    parseInput(z.object({}).strict(), request.body);
+    const image = await ownedImage(request.params.id, response);
+    const job = await GenerationModel.findOne({ _id: image.generationId, userId: owner(response) }).select("originalPrompt");
+    if (!job?.originalPrompt) throw new AppError(404, "PROMPT_NOT_FOUND", "Không tìm thấy mô tả gốc của ảnh.");
+    const suggestion = await dependencies.video.suggest(String(owner(response)), job.originalPrompt);
+    response.json({ success: true, data: { suggestion } });
+  });
+  router.post("/images/:id/video-experiment", async (request, response) => {
+    if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình Gemini video trong backend.");
+    const input = parseInput(z.object({ prompt: z.string().trim().min(1).max(1000), durationSeconds: z.number().min(0.5).max(5).refine(value => Number.isInteger(value * 2)).default(3.5) }).strict(), request.body);
+    const key = parseInput(z.string().regex(/^[a-zA-Z0-9_-]{16,100}$/), request.get("Idempotency-Key"));
+    const image = await ownedImage(request.params.id, response);
+    response.status(202).json({ success: true, data: await dependencies.video.create(String(owner(response)), key, image, input.prompt, input.durationSeconds) });
+  });
+  router.get("/images/:id/videos", async (request, response) => {
+    if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình ảnh động trong backend.");
+    const image = await ownedImage(request.params.id, response);
+    response.json({ success: true, data: { items: await dependencies.video.list(String(owner(response)), String(image._id)) } });
+  });
+  router.get("/video-experiment/:id", async (request, response) => {
+    if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình Gemini video.");
+    response.json({ success: true, data: await dependencies.video.get(String(owner(response)), String(request.params.id)) });
+  });
+  router.get("/video-experiment/:id/content", async (request, response) => {
+    if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình Gemini video.");
+    const bytes = await dependencies.video.content(String(owner(response)), String(request.params.id));
+    response.set({ "Content-Type": "video/mp4", "Content-Length": String(bytes.length), "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+    response.send(bytes);
+  });
   router.post(
     "/generations",
     raw({ type: ["multipart/form-data"], limit: MAX_REFERENCE_IMAGE_BYTES * 4 + 64 * 1024, inflate: false }),
