@@ -330,3 +330,32 @@ test('MongoDB unique email and dailyUsage indexes reject duplicate inserts when 
   }
   // Leave the explicitly configured test database intact; only the test records are removed.
 });
+
+test('trust proxy hop count defaults to off and rejects out-of-range values', () => {
+  assert.equal(validateEnv(validEnvironment).trustProxyHops, 0);
+  assert.equal(validateEnv({ ...validEnvironment, TRUST_PROXY_HOPS: '1' }).trustProxyHops, 1);
+  for (const invalid of ['-1', '4', 'true', '1.5']) {
+    assert.throws(() => validateEnv({ ...validEnvironment, TRUST_PROXY_HOPS: invalid }), /TRUST_PROXY_HOPS/);
+  }
+});
+
+test('request.ip uses X-Forwarded-For only when a proxy hop is trusted', async () => {
+  const readIp = async (trustProxyHops: number | undefined): Promise<string> => {
+    const app = createApp({ frontendOrigin: 'http://localhost:5173', jwtSecret: validEnvironment.JWT_SECRET, trustProxyHops });
+    const probe = express();
+    probe.set('trust proxy', app.get('trust proxy'));
+    probe.get('/ip', (request, response) => { response.json({ ip: request.ip }); });
+    const server = probe.listen(0);
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    try {
+      const response = await fetch(`http://127.0.0.1:${address.port}/ip`, { headers: { 'X-Forwarded-For': '203.0.113.7' } });
+      return ((await response.json()) as { ip: string }).ip;
+    } finally {
+      await new Promise<void>((resolveClose, rejectClose) => server.close((error) => error ? rejectClose(error) : resolveClose()));
+    }
+  };
+  assert.notEqual(await readIp(undefined), '203.0.113.7');
+  assert.equal(await readIp(1), '203.0.113.7');
+});

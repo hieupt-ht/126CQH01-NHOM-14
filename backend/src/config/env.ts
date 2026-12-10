@@ -8,6 +8,7 @@ export type SameSitePolicy = 'lax' | 'strict' | 'none';
 export interface AppConfig {
   nodeEnv: NodeEnvironment;
   port: number;
+  trustProxyHops: number;
   mongodbUri: string;
   mongodbUsername?: string;
   mongodbPassword?: string;
@@ -137,6 +138,7 @@ export function validateEnv(source: EnvSource = process.env): AppConfig {
   return {
     nodeEnv,
     port: readInteger(source, 'PORT', 3000, 1, 65535),
+    trustProxyHops: readInteger(source, 'TRUST_PROXY_HOPS', 0, 0, 3),
     mongodbUri,
     mongodbUsername, mongodbPassword,
     mongodbAuthSource: source.MONGODB_AUTH_SOURCE?.trim() || 'admin',
