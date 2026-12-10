@@ -88,7 +88,7 @@ Lệnh chỉ tạo index còn thiếu, không xóa index nào.
 
 ## 6. Vercel
 
-1. Sửa `frontend/vercel.json`: thay `REPLACE_WITH_API_DOMAIN` bằng `API_DOMAIN` thật, commit qua PR như bình thường.
+1. `frontend/vercel.json` đang trỏ `/api/*` tới `flux-studio-api.eastasia.cloudapp.azure.com` (DNS name label của VM hiện tại). Đổi VM hoặc label thì sửa dòng này và `API_DOMAIN` cho khớp, commit qua PR như bình thường.
 2. Vercel → *Add New Project* → import repo → **Root Directory = `frontend`**. Framework Vite, build `npm run build`, output `dist` (đã khai báo trong `vercel.json`).
 3. Sau lần deploy đầu, lấy domain production (ví dụ `https://flux-studio.vercel.app`), điền vào `FRONTEND_ORIGIN` trên VM rồi chạy lại lệnh `up -d` ở bước 4.
 
