@@ -98,6 +98,10 @@ Bản *Preview* của Vercel có domain khác `FRONTEND_ORIGIN` nên đăng nh�
 
 Khi Atlas, Cloudflare và Cloudinary đã điền đủ: đặt `GENERATION_ENABLED=true`, chạy lại `up -d`. `PROMPT_TRANSLATION_ENABLED` phải giữ `false`: backend từ chối `true` ở production cho tới khi nhóm duyệt.
 
+### Bật ảnh động (tuỳ chọn)
+
+Mặc định tắt ở production. Để bật: điền `GEMINI_VIDEO_API_KEY` (Google AI Studio, có thể tính phí) và `HUGGINGFACE_TOKEN` (dạng `hf_...`, dùng hạn mức ZeroGPU của tài khoản), đặt `VIDEO_ENABLED=true`, rồi chạy lại `up -d`. Thiếu key hoặc thiếu Cloudinary thì backend từ chối khởi động. Trạng thái video tạm giữ trong RAM của một tiến trình, nên chỉ chạy một container backend.
+
 ## 8. Kiểm tra sau deploy
 
 | # | Kiểm tra | Kỳ vọng |

@@ -109,6 +109,27 @@ test('GENERATION_WORKER_CONCURRENCY defaults to 3 and rejects out-of-range value
   }
 });
 
+test('VIDEO_ENABLED keeps motion video off outside development unless fully configured', () => {
+  const videoKeys = { GEMINI_VIDEO_API_KEY: 'gemini-test-key', HUGGINGFACE_TOKEN: 'hf_testtoken123' };
+  const cloud = { CLOUDINARY_CLOUD_NAME: 'demo', CLOUDINARY_API_KEY: 'key', CLOUDINARY_API_SECRET: 'secret' };
+  const off = validateEnv({ ...validEnvironment, ...videoKeys, ...cloud });
+  assert.equal(off.geminiVideoKey, undefined);
+  assert.equal(off.huggingFaceToken, undefined);
+  const on = validateEnv({ ...validEnvironment, ...videoKeys, ...cloud, VIDEO_ENABLED: 'true' });
+  assert.equal(on.geminiVideoKey, 'gemini-test-key');
+  assert.equal(on.huggingFaceToken, 'hf_testtoken123');
+  for (const missing of ['GEMINI_VIDEO_API_KEY', 'HUGGINGFACE_TOKEN', 'CLOUDINARY_API_SECRET']) {
+    assert.throws(
+      () => validateEnv({ ...validEnvironment, ...videoKeys, ...cloud, VIDEO_ENABLED: 'true', [missing]: '' }),
+      (error: unknown) => error instanceof EnvironmentValidationError && error.message.startsWith(missing),
+    );
+  }
+  assert.throws(
+    () => validateEnv({ ...validEnvironment, ...videoKeys, ...cloud, VIDEO_ENABLED: 'true', HUGGINGFACE_TOKEN: 'not-a-token' }),
+    (error: unknown) => error instanceof EnvironmentValidationError && !error.message.includes('not-a-token'),
+  );
+});
+
 test('authentication can run with generation disabled and no cloud credentials', () => {
   const config = validateEnv({
     ...validEnvironment,
