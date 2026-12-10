@@ -15,6 +15,7 @@ import { threadTitleFromPrompt } from "../threads/title.js";
 import { continuationUnavailable, findContinuationImage, loadContinuationReference } from "./continuation.js";
 import { AppError } from "../../errors/app-error.js";
 import type { GenerationDocument } from "../../models/generation.model.js";
+import type { ThreadDocument } from "../../models/thread.model.js";
 import type { NormalizedReferenceImage } from "./reference-image.js";
 import type { ImageProvider } from "../../providers/cloudflare.js";
 import {
@@ -35,6 +36,7 @@ export type GenerationOptions = {
   checkpointDir: string;
   workerConcurrency?: number;
 };
+const threadBusy = () => new AppError(409, "THREAD_BUSY", "Lần tạo trước trong cuộc này chưa xong.");
 const TEXT_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 const REFERENCE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
 export class GenerationService {
@@ -114,6 +116,8 @@ export class GenerationService {
     if (threadId) {
       const thread = await ThreadModel.findOne({ _id: threadId, userId, hiddenAt: null });
       if (!thread) throw new AppError(404, "NOT_FOUND", "Không tìm thấy cuộc tạo ảnh.");
+      // A running job would produce a newer image: fail before any storage read or translation.
+      if (thread.activeGenerationId) throw threadBusy();
       const continuation = await findContinuationImage(userId, thread);
       if (continuation) {
         if (attachedImages.length > 3)
@@ -173,10 +177,12 @@ export class GenerationService {
           return;
         }
         let jobThreadId: Types.ObjectId;
+        let lockedThread: ThreadDocument | null = null;
         if (threadId) {
           const thread = await ThreadModel.findOne({ _id: threadId, userId, hiddenAt: null }).session(session);
           if (!thread) throw new AppError(404, "NOT_FOUND", "Không tìm thấy cuộc tạo ảnh.");
           jobThreadId = thread._id;
+          lockedThread = thread;
         } else {
           const [thread] = await ThreadModel.create(
             [{ userId, title: threadTitleFromPrompt(prompt), lastActivityAt: now }],
@@ -188,6 +194,12 @@ export class GenerationService {
           { userId, threadId: jobThreadId, generationId: id, now, cooldownMs: this.options.cooldownMs },
           session,
         );
+        // Under the thread lock: the image chosen before the transaction must still be the latest,
+        // otherwise a job finished in between and this request would edit an outdated image.
+        if (lockedThread) {
+          const latest = await findContinuationImage(userId, lockedThread, session);
+          if (String(latest?._id ?? null) !== String(continuedFromImageId)) throw threadBusy();
+        }
         for (const [scopeType, scopeId, limit] of [
           ["user", String(userId), this.options.userLimit],
           ["application", "app", this.options.appLimit],

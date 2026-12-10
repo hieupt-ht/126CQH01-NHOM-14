@@ -34,7 +34,10 @@ test("thread continuation image", { timeout: 180000 }, async (t) => {
     await createDeclaredIndexes();
     const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: "#224466" } }).png().toBuffer();
     const objects = new Map<string, Buffer>();
-    const state = { openReads: 0, failRead: false, failProvider: false, providerImageCounts: [] as number[] };
+    const state = {
+      openReads: 0, failRead: false, failProvider: false, providerImageCounts: [] as number[],
+      onRead: null as null | (() => Promise<void>),
+    };
     const storage: ImageStorage = {
       async put(key, bytes) {
         objects.set(key, Buffer.from(bytes));
@@ -43,7 +46,12 @@ test("thread continuation image", { timeout: 180000 }, async (t) => {
       async openRead(object) {
         state.openReads++;
         if (state.failRead) throw new Error("Synthetic storage read failure");
-        return Readable.from([objects.get(object.key) ?? png]);
+        const hook = state.onRead;
+        state.onRead = null;
+        if (hook) await hook();
+        const bytes = objects.get(object.key);
+        if (!bytes) throw new Error("Synthetic missing object");
+        return Readable.from([bytes]);
       },
       async delete(object) { objects.delete(object.key); },
     };
@@ -68,7 +76,7 @@ test("thread continuation image", { timeout: 180000 }, async (t) => {
     }));
     async function reset() {
       await Promise.all([UserModel, ThreadModel, GenerationModel, DailyUsageModel, ImageModel].map((model) => model.deleteMany({})));
-      Object.assign(state, { openReads: 0, failRead: false, failProvider: false, providerImageCounts: [] });
+      Object.assign(state, { openReads: 0, failRead: false, failProvider: false, providerImageCounts: [], onRead: null });
     }
     async function finish(job: { _id: Types.ObjectId } | null) {
       assert.ok(job);
@@ -219,11 +227,60 @@ test("thread continuation image", { timeout: 180000 }, async (t) => {
       const job1 = await finish(await service.accept(user._id, nextKey(), "Synthetic one"));
       const job2 = await service.accept(user._id, nextKey(), "Synthetic two", undefined, undefined, undefined, job1.threadId);
       assert.ok(job2?.continuedFromImageId);
+      const continued = (await ImageModel.findById(job1.imageId))!;
       await ImageModel.updateOne({ _id: job1.imageId }, { $set: { deletedAt: new Date(), storageDeletionStatus: "pending" } });
       await service.cleanup();
+      // The worker must use the checkpoint snapshot, not storage: the object is gone and no read happens.
+      assert.equal(objects.has(continued.storage.key), false);
+      const reads = state.openReads;
       const done = await finish(job2);
       assert.equal(done.status, "succeeded");
+      assert.equal(state.openReads, reads);
       assert.deepEqual(state.providerImageCounts, [0, 1]);
+    });
+
+    await t.test("busy thread is THREAD_BUSY before any storage read", async () => {
+      await reset();
+      const user = await newUser();
+      const job1 = await finish(await service.accept(user._id, nextKey(), "Synthetic one"));
+      const active = await service.accept(user._id, nextKey(), "Synthetic active", undefined, undefined, undefined, job1.threadId);
+      assert.ok(active?.continuedFromImageId);
+      const reads = state.openReads;
+      const before = await reserved(user._id);
+      await assert.rejects(
+        service.accept(user._id, nextKey(), "Synthetic busy", undefined, undefined, undefined, job1.threadId),
+        isCode("THREAD_BUSY", 409),
+      );
+      assert.equal(state.openReads, reads);
+      assert.equal(await reserved(user._id), before);
+      assert.equal(String((await ThreadModel.findById(job1.threadId))!.activeGenerationId), String(active._id));
+    });
+
+    await t.test("newer image finished during selection never yields the older image", async () => {
+      await reset();
+      const user = await newUser();
+      const job1 = await finish(await service.accept(user._id, nextKey(), "Synthetic one"));
+      const threadId = job1.threadId;
+      let newer: Types.ObjectId | null = null;
+      // While B reads its selected (older) image, another job in the thread is accepted and succeeds.
+      state.onRead = async () => {
+        const other = await finish(await service.accept(user._id, nextKey(), "Synthetic newer", undefined, undefined, undefined, threadId));
+        assert.equal(other.status, "succeeded");
+        newer = other.imageId;
+      };
+      const before = await reserved(user._id);
+      const outcome = await service.accept(user._id, nextKey(), "Synthetic racing", undefined, undefined, undefined, threadId)
+        .then((job) => ({ job, error: null as unknown }), (error: unknown) => ({ job: null, error }));
+      assert.ok(newer);
+      if (outcome.job) {
+        assert.equal(String(outcome.job.continuedFromImageId), String(newer));
+      } else {
+        assert.ok(isCode("THREAD_BUSY", 409)(outcome.error));
+        assert.equal(await reserved(user._id), before + 1);
+        assert.equal(await GenerationModel.countDocuments({ userId: user._id }), 2);
+        assert.equal((await ThreadModel.findById(threadId))!.activeGenerationId, null);
+        assert.equal((await UserModel.findById(user._id))!.activeGenerationCount, 0);
+      }
     });
 
     await t.test("seed image used for first job in forked thread", async () => {
