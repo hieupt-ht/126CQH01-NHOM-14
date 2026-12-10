@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -312,6 +312,57 @@ test("thread locks, active generation cap and new-thread accept", { timeout: 180
       assert.equal(after!.activeGenerationCount, 0);
       await service.runOnce();
       assert.equal((await UserModel.findById(user._id))!.activeGenerationCount, 0);
+    });
+
+    await t.test("cleanup keeps input files of an accept that has not committed yet", async () => {
+      await reset();
+      const service = make();
+      const dir = join(temp, "checkpoints");
+      await mkdir(dir, { recursive: true });
+      // A fresh id with no job yet: the accept wrote its input file but the transaction is still open.
+      const fresh = new Types.ObjectId();
+      const freshFiles = [`${fresh}.input.png`, `${fresh}.input.1.png`];
+      // An id older than the grace window with no job: a real orphan.
+      const old = Types.ObjectId.createFromTime(Math.floor(Date.now() / 1000) - 3600);
+      const oldFile = `${old}.input.png`;
+      for (const file of [...freshFiles, oldFile]) await writeFile(join(dir, file), png);
+      await service.cleanup();
+      for (const file of freshFiles) await access(join(dir, file));
+      await assert.rejects(access(join(dir, oldFile)), { code: "ENOENT" });
+    });
+
+    await t.test("THREAD_BUSY pre-check returns the replay when the same key just committed", async () => {
+      await reset();
+      const user = await newUser();
+      const service = make();
+      const thread = await ThreadModel.create({ userId: user._id, title: "Replay race thread", lastActivityAt: new Date() });
+      const key = "thread-replay-race-request-key";
+      const job = await service.accept(user._id, key, "Synthetic replay race", undefined, undefined, undefined, thread._id);
+      assert.ok(job);
+      assert.equal(String((await ThreadModel.findById(thread._id))!.activeGenerationId), String(job._id));
+      // Simulate the resend reading before the first copy committed: the first replay lookup misses.
+      const originalFindOne = GenerationModel.findOne;
+      let missed = false;
+      GenerationModel.findOne = function (this: typeof GenerationModel, ...args: Parameters<typeof originalFindOne>) {
+        if (!missed && (args[0] as { requestKey?: string } | undefined)?.requestKey === key) {
+          missed = true;
+          return Promise.resolve(null) as unknown as ReturnType<typeof originalFindOne>;
+        }
+        return originalFindOne.apply(this, args);
+      } as typeof originalFindOne;
+      try {
+        const replay = await service.accept(user._id, key, "Synthetic replay race", undefined, undefined, undefined, thread._id);
+        assert.ok(missed);
+        assert.equal(String(replay!._id), String(job._id));
+      } finally {
+        GenerationModel.findOne = originalFindOne;
+      }
+      await assert.rejects(
+        service.accept(user._id, key, "Synthetic different prompt", undefined, undefined, undefined, thread._id),
+        isCode("IDEMPOTENCY_CONFLICT", 409),
+      );
+      assert.equal(await GenerationModel.countDocuments({ userId: user._id }), 1);
+      assert.equal(await reserved(user._id), 1);
     });
 
     await t.test("thread title keeps surrogate pairs", () => {

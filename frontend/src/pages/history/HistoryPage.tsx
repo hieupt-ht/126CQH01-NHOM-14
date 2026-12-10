@@ -117,20 +117,22 @@ export default function HistoryPage() {
                       </td>
                       <td>{new Date(job.createdAt).toLocaleString("vi-VN")}</td>
                       <td>
-                        <button
-                          className="history-row-action"
-                          onClick={() => selectJob(job.id)}
-                        >
-                          Chi tiết
-                        </button>
-                        {job.threadId && (
-                          <a
-                            className="history-row-action history-row-action--thread"
-                            href={threadHref(job.threadId)}
+                        <div className="history-row-actions">
+                          <button
+                            className="history-row-action"
+                            onClick={() => selectJob(job.id)}
                           >
-                            Mở trong cuộc
-                          </a>
-                        )}
+                            Chi tiết
+                          </button>
+                          {job.threadId && (
+                            <a
+                              className="history-row-action"
+                              href={threadHref(job.threadId)}
+                            >
+                              Mở trong cuộc
+                            </a>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -155,14 +157,6 @@ export default function HistoryPage() {
                     <p>Ảnh đã xóa khỏi thư viện, lịch sử vẫn được giữ.</p>
                   )}
                   <div className="detail-actions">
-                    {job.threadId && (
-                      <a
-                        className="studio-button studio-button--subtle"
-                        href={threadHref(job.threadId)}
-                      >
-                        Mở trong cuộc
-                      </a>
-                    )}
                     {job.imageId && !job.imageDeleted && (
                       <a
                         className="studio-button studio-button--subtle"
@@ -170,6 +164,14 @@ export default function HistoryPage() {
                         onClick={(event) => { event.currentTarget.href = imageDetailHref(job.imageId!); }}
                       >
                         Xem ảnh
+                      </a>
+                    )}
+                    {job.threadId && (
+                      <a
+                        className="studio-button studio-button--subtle"
+                        href={threadHref(job.threadId)}
+                      >
+                        Mở trong cuộc
                       </a>
                     )}
                     {["queued", "processing", "saving"].includes(

@@ -62,6 +62,7 @@ export async function loadContinuationReference(
   image: ImageDocument,
   storage: ImageStorage,
 ): Promise<NormalizedReferenceImage> {
+  let stage = "read";
   try {
     const stream = await storage.openRead(image.storage);
     const chunks: Buffer[] = [];
@@ -76,8 +77,11 @@ export async function loadContinuationReference(
       chunks.push(buffer);
     }
     const bytes = Buffer.concat(chunks);
+    stage = "normalize";
     return await normalizeReferenceImage(bytes, "image/" + image.format, digest(bytes));
   } catch {
+    // Safe reason only: no prompt, bytes, storage key or provider message.
+    console.error(`Continuation image ${stage} failed for image ${String(image._id)}; request rejected before quota reservation.`);
     throw continuationUnavailable();
   }
 }

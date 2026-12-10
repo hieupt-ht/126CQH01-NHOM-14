@@ -236,6 +236,11 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
       threads.refresh();
       setUsageRefreshKey((value) => value + 1);
     } catch (reason) {
+      if (reason instanceof ApiError && reason.code === "THREAD_BUSY" && threadId) {
+        // A job is running in this thread (possibly this very request): show it and lock the composer.
+        timeline.reload();
+        threads.refresh();
+      }
       setPromptError(submitErrorMessage(reason) +
         (pending.current ? " Nhấn lại để kiểm tra cùng yêu cầu, không tạo mã mới." : ""));
     } finally {

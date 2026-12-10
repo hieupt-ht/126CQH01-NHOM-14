@@ -37,6 +37,9 @@ export type GenerationOptions = {
   workerConcurrency?: number;
 };
 const threadBusy = () => new AppError(409, "THREAD_BUSY", "Lần tạo trước trong cuộc này chưa xong.");
+// An accept writes its input files before its transaction commits; cleanup must not treat them
+// as orphans while that transaction may still be open.
+const INPUT_FILE_GRACE_MS = 10 * 60 * 1000;
 const TEXT_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 const REFERENCE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
 export class GenerationService {
@@ -119,7 +122,13 @@ export class GenerationService {
       const thread = await ThreadModel.findOne({ _id: threadId, userId, hiddenAt: null });
       if (!thread) throw new AppError(404, "NOT_FOUND", "Không tìm thấy cuộc tạo ảnh.");
       // A running job would produce a newer image: fail before any storage read or translation.
-      if (thread.activeGenerationId) throw threadBusy();
+      if (thread.activeGenerationId) {
+        // The lock may belong to the first copy of this same request, committed after the replay
+        // lookup above: answer with that job instead of THREAD_BUSY.
+        const committed = await GenerationModel.findOne({ userId, requestKey });
+        if (committed) return this.matchReplay(committed, fingerprint, prompt, presentation, referenceSha256);
+        throw threadBusy();
+      }
       const continuation = await findContinuationImage(userId, thread);
       if (continuation) {
         if (attachedImages.length > 3)
@@ -128,6 +137,7 @@ export class GenerationService {
         try {
           storage = this.registry?.forObject(continuation.storage) ?? this.storage;
         } catch {
+          console.error("Continuation image storage provider is not registered; request rejected before quota reservation.");
           throw continuationUnavailable();
         }
         referenceImages.unshift(await loadContinuationReference(continuation, storage));
@@ -271,14 +281,20 @@ export class GenerationService {
     if (this.timer || this.tickInFlight) return;
     this.stopping = false;
     const tick = async () => {
-      try {
-        if (!this.locksReconciled) {
+      if (!this.locksReconciled) {
+        try {
           await reconcileGenerationLocks();
           this.locksReconciled = true;
+        } catch {
+          console.error("Generation lock reconciliation failed; claiming waits and retries on the next tick.");
+          return;
         }
+      }
+      try {
         await this.recoverStale();
-        await this.cleanup();
+        // Refill before cleanup so a cleanup failure never stops queued jobs from being claimed.
         this.fillSlots();
+        await this.cleanup();
       } catch {
         console.error(
           "Worker operation failed; persisted jobs will be reviewed on the next tick.",
@@ -657,7 +673,12 @@ export class GenerationService {
   }
   async cleanup() {
     const checkpointFiles = await readdir(this.options.checkpointDir).catch(() => [] as string[]);
-    const inputFiles = checkpointFiles.filter((name) => /^[a-f0-9]{24}\.input(?:\.\d+)?\.png$/i.test(name)).slice(0, 100);
+    const graceStart = Date.now() - INPUT_FILE_GRACE_MS;
+    const inputFiles = checkpointFiles
+      .filter((name) => /^[a-f0-9]{24}\.input(?:\.\d+)?\.png$/i.test(name))
+      // Skip files of ids minted within the grace window: their accept may not have committed yet.
+      .filter((name) => Types.ObjectId.isValid(name.slice(0, 24)) && new Types.ObjectId(name.slice(0, 24)).getTimestamp().getTime() < graceStart)
+      .slice(0, 100);
     const ids = inputFiles.map((file) => new Types.ObjectId(file.slice(0, 24)));
     const activeIds = new Set((await GenerationModel.find({ _id: { $in: ids }, status: { $in: ["queued", "processing"] } }).select("_id")).map((job) => String(job._id)));
     for (const file of inputFiles) {
