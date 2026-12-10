@@ -3,6 +3,11 @@
 # 08 — Contract triển khai và trạng thái kiểm chứng
 Ngày30/10/2026. Task hiện tại đã được user yêu cầu thực thi theo thứ tự review. Không phải đã nghiệm thu live.
 
+## Cuộc tạo ảnh — 10/12/2026 (CONFIRMED)
+
+Chủ dự án cho phép mở tính năng cuộc tạo ảnh (kiểu hội thoại) trước khi nghiệm thu toàn bộ phạm vi gốc. Backend có collection `threads`, `generations.threadId`/`continuedFromImageId`, endpoint `GET/PATCH/DELETE /threads/:id`, `GET /threads`, `GET /threads/:id/generations`, `POST /threads/:id/fork` và `threadId` trong `POST /generations` (xem [api-contract](../backend/api-contract.md)). Giới hạn: một job chưa xong mỗi cuộc, tối đa 3 job chưa xong mỗi user (`TOO_MANY_ACTIVE_GENERATIONS`), cooldown 3 giây giữa hai lần gửi (`GENERATION_IN_PROGRESS`); worker xử lý song song mặc định 3 (`GENERATION_WORKER_CONCURRENCY`, 1–4). Ẩn cuộc chỉ đặt `hiddenAt`, không gỡ khóa; job đang chạy vẫn hoàn tất và giải phóng khóa. Tách cuộc không tạo job/không trừ lượt. Chỉ có kiểm thử integration với provider/storage stub và MongoDB in-memory; **chưa kiểm thử live** với Cloudflare/Cloudinary.
+
+
 ## Ảnh tham chiếu — 08/11/2026 (CONFIRMED theo yêu cầu triển khai)
 
 Composer tạo ảnh nhận tối đa4 ảnh được chọn/dán cùng prompt theo yêu cầu chủ dự án ngày09/11/2026. `POST /api/v1/generations` dùng multipart cho ảnh, JSON cho text-only. Mỗi file được xác thực và chuẩn hóa <=511px; source tạm ở checkpoint private và xóa sau khi output được checkpoint. Generation lưu metadata hash/kích thước/format theo từng ảnh và history DTO báo `usedReferenceImage`; không thêm collection hoặc lưu Base64.

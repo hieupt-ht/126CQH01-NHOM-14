@@ -6,6 +6,19 @@
 
 # Frontend/Backend Contract
 
+## Cuộc tạo ảnh (threads) — 10/12/2026 (CONFIRMED)
+
+Chủ dự án cho phép mở trước nghiệm thu. Contract đầy đủ: [api-contract](../backend/api-contract.md) mục "Cuộc tạo ảnh (threads)".
+
+- `GET /threads?cursor=&limit=` → `{ items: ThreadDto[], nextCursor }`, mới hoạt động lên đầu. `GET /threads/:id` → `ThreadDto`. `GET /threads/:id/generations?cursor=&limit=` → job DTO + `imageDeleted`, mới nhất trước (FE đảo để hiển thị).
+- `PATCH /threads/:id` `{ title }` (1–120) → `ThreadDto`. `DELETE /threads/:id` → 204, ẩn cuộc; job/ảnh vẫn ở Lịch sử/Thư viện, job đang chạy vẫn hoàn tất.
+- `POST /threads/:id/fork` `{ generationId }` → 201 `ThreadDto` mới, bắt đầu từ ảnh của job thành công đó. Không tạo job, không trừ lượt. Bấm hai lần tạo hai cuộc nhánh; FE khóa nút khi chờ.
+- `POST /generations` thêm `threadId` tùy chọn (JSON hoặc field multipart). Không có → tạo cuộc mới; response 202 luôn có `threadId`. Có → nối tiếp cuộc đó; nếu cuộc đã có ảnh, server tự dùng ảnh gần nhất làm ảnh tham chiếu đầu tiên (`continuedFromImageId`), FE chỉ được đính kèm thêm tối đa 3 ảnh.
+- `ThreadDto`: `{ id, title, createdAt, lastActivityAt, activeGenerationId, seedImageId, forkedFrom: { threadId, title? } | null, coverImageUrl }`. Job DTO thêm `threadId` (null với job cũ hoặc cuộc đã ẩn) và `continuedFromImageId`.
+- Lỗi: `404 NOT_FOUND` (cuộc không thuộc user, đã ẩn, sai dạng), `409 THREAD_BUSY` (cuộc này có job chưa xong; cuộc khác vẫn gửi được), `409 TOO_MANY_ACTIVE_GENERATIONS` (tối đa 3 job chưa xong/user; giữ nguyên prompt), `409 GENERATION_IN_PROGRESS` (cooldown 3 giây), `503 CONTINUATION_IMAGE_UNAVAILABLE` (chưa trừ lượt, thử lại).
+- Mở lại trang: lấy `activeGenerationId` của cuộc để poll `GET /generations/:id` tiếp, không tạo job mới.
+
+
 ## Ảnh tham chiếu trong trình soạn mô tả — 08/11/2026 (CONFIRMED)
 
 - **CONFIRMED theo yêu cầu chủ dự án 09/11/2026:** Composer tại `/app/create` và `/app` cho phép chọn nhiều ảnh cùng lúc hoặc dán ảnh PNG/JPEG/WebP, tối đa4 ảnh (giới hạn provider đã xác minh), 10 MiB mỗi ảnh, ảnh tĩnh tối đa4096px mỗi cạnh. FE preview bằng object URL và thu hồi URL khi bỏ/thay ảnh.
