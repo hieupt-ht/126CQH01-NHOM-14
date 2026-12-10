@@ -25,6 +25,8 @@ export function useThreadTimeline(threadId: string | null) {
   const [seed, setSeed] = useState<SeedState>({ image: null, deleted: false });
   const [revision, setRevision] = useState(0);
   const loadedFor = useRef<string | null>(null);
+  const entriesRef = useRef<GenerationRecord[]>([]);
+  useEffect(() => { entriesRef.current = entries; }, [entries]);
 
   useEffect(() => {
     loadedFor.current = null;
@@ -73,18 +75,23 @@ export function useThreadTimeline(threadId: string | null) {
     return () => { cancelled = true; };
   }, [threadId, revision]);
 
-  const loadOlder = useCallback(async () => {
-    if (!threadId || !cursor || loadedFor.current !== threadId) return;
+  /** Resolves to the number of entries prepended (0 when nothing was added or the read failed). */
+  const loadOlder = useCallback(async (): Promise<number> => {
+    if (!threadId || !cursor || loadedFor.current !== threadId) return 0;
     try {
       const page = await listThreadGenerations(threadId, cursor);
-      if (loadedFor.current !== threadId) return;
+      if (loadedFor.current !== threadId) return 0;
+      const known = new Set(entriesRef.current.map((item) => item.id));
+      const added = [...page.items].reverse().filter((item) => !known.has(item.id));
       setEntries((items) => {
-        const known = new Set(items.map((item) => item.id));
-        return [...[...page.items].reverse().filter((item) => !known.has(item.id)), ...items];
+        const current = new Set(items.map((item) => item.id));
+        return [...added.filter((item) => !current.has(item.id)), ...items];
       });
       setCursor(page.nextCursor);
+      return added.length;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Không tải được các lần tạo cũ hơn.");
+      return 0;
     }
   }, [threadId, cursor]);
 

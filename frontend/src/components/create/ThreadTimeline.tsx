@@ -13,7 +13,8 @@ export default function ThreadTimeline({
   entries: GenerationRecord[];
   thread: ThreadRecord | null;
   hasOlder: boolean;
-  loadOlder(): Promise<void>;
+  /** Resolves to the number of entries prepended. */
+  loadOlder(): Promise<number>;
   onFork(generationId: string): void;
   forkingId?: string | null;
   seedImage?: ImageRecord | null;
@@ -25,7 +26,7 @@ export default function ThreadTimeline({
   const list = useRef<HTMLDivElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
-  const restore = useRef<{ height: number; top: number } | null>(null);
+  const restore = useRef<{ height: number; top: number; firstId: string | undefined } | null>(null);
   const loadingOlder = useRef(false);
   const lastId = useRef<string | undefined>(undefined);
   const statuses = useRef(new Map<string, GenerationRecord["status"]>());
@@ -38,8 +39,12 @@ export default function ThreadTimeline({
     loadingOlder.current = true;
     setOlderBusy(true);
     // Keep the visible entry in place: restore by the change in scrollHeight after prepending.
-    restore.current = { height: box.scrollHeight, top: box.scrollTop };
-    try { await loadOlder(); } finally {
+    const snapshot = { height: box.scrollHeight, top: box.scrollTop, firstId: entries[0]?.id };
+    restore.current = snapshot;
+    let added = 0;
+    try { added = await loadOlder(); } finally {
+      // Nothing prepended (empty page or failed read): drop the snapshot so it cannot snap later.
+      if (!added && restore.current === snapshot) restore.current = null;
       loadingOlder.current = false;
       setOlderBusy(false);
     }
@@ -61,9 +66,13 @@ export default function ThreadTimeline({
     const box = scroller.current;
     if (!box) return;
     const newest = entries.at(-1)?.id;
-    if (restore.current) {
+    // Apply the snapshot only on the render that actually prepended (first entry changed), not on
+    // an unrelated poll update that lands while the older page is loading.
+    if (restore.current && entries[0]?.id !== restore.current.firstId) {
       box.scrollTop = restore.current.top + (box.scrollHeight - restore.current.height);
       restore.current = null;
+    } else if (restore.current) {
+      // Waiting for the prepend; keep the reader's position untouched.
     } else if (newest !== lastId.current && atBottom.current) {
       box.scrollTop = box.scrollHeight;
     }

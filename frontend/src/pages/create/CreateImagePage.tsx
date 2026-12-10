@@ -36,13 +36,13 @@ function submitErrorMessage(reason: unknown) {
   return reason instanceof Error ? reason.message : "Không gửi được yêu cầu.";
 }
 
-function UsageCard({ usage, error, loading }: { usage: UsageRecord | null; error: string; loading: boolean }) {
+function UsageCard({ usage, error, loading, idPrefix }: { usage: UsageRecord | null; error: string; loading: boolean; idPrefix: string }) {
   const available = !UI_PREVIEW && !loading && !error && usage !== null;
   const reset = available && Number.isFinite(Date.parse(usage.resetAt))
     ? new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(usage.resetAt)) : null;
   return (
-    <section className="chat-side-card" aria-labelledby="usage-title">
-      <h2 id="usage-title"><Icon name="sparkles" size={15} />Lượt tạo hôm nay</h2>
+    <section className="chat-side-card" aria-labelledby={`${idPrefix}-usage-title`}>
+      <h2 id={`${idPrefix}-usage-title`}><Icon name="sparkles" size={15} />Lượt tạo hôm nay</h2>
       <dl className="usage-card__metrics">
         <div><dt>Đã nhận</dt><dd>{available ? `${usage.acceptedToday} / ${usage.grantedToday}` : loading ? "Đang tải…" : "Không khả dụng"}</dd></div>
         <div><dt>Còn có thể dùng</dt><dd>{available ? usage.remainingToday : "—"}</dd></div>
@@ -56,13 +56,13 @@ function UsageCard({ usage, error, loading }: { usage: UsageRecord | null; error
   );
 }
 
-function StorageCard({ stats, loading, error }: { stats: StatsRecord | null; loading: boolean; error: string }) {
+function StorageCard({ stats, loading, error, idPrefix }: { stats: StatsRecord | null; loading: boolean; error: string; idPrefix: string }) {
   const available = !UI_PREVIEW && !loading && !error && stats !== null;
   const bytes = available ? stats.totals.bytes : 0;
   const size = bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
   return (
-    <section className="chat-side-card" aria-labelledby="storage-title">
-      <h2 id="storage-title"><Icon name="image" size={15} />Ảnh đang lưu</h2>
+    <section className="chat-side-card" aria-labelledby={`${idPrefix}-storage-title`}>
+      <h2 id={`${idPrefix}-storage-title`}><Icon name="image" size={15} />Ảnh đang lưu</h2>
       <dl className="usage-card__metrics">
         <div><dt>Số ảnh</dt><dd>{available ? stats.totals.savedImages : "—"}</dd></div>
         <div><dt>Dung lượng</dt><dd>{available ? size : loading ? "Đang tải…" : "Không khả dụng"}</dd></div>
@@ -273,11 +273,12 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
   const sidebarProps = {
     threads: threads.threads, activeId: threadId, onNew: startNew, onRename: rename, onHide: hide,
     loadMore: threads.loadMore, hasMore: threads.hasMore, loading: threads.loading, error: threads.error,
-    footer: <>
-      <UsageCard usage={usage.data} error={usage.error} loading={usage.loading} />
-      <StorageCard stats={stats.data} loading={stats.loading} error={stats.error} />
-    </>,
   };
+  // Rendered once per sidebar instance (desktop column, mobile drawer), so ids carry the prefix.
+  const sidebarFooter = (idPrefix: string) => <>
+    <UsageCard usage={usage.data} error={usage.error} loading={usage.loading} idPrefix={idPrefix} />
+    <StorageCard stats={stats.data} loading={stats.loading} error={stats.error} idPrefix={idPrefix} />
+  </>;
   const title = threads.threads.find((thread) => thread.id === threadId)?.title ?? timeline.thread?.title ?? "Cuộc mới";
   const lockReason = posting ? "Đang gửi yêu cầu…"
     : threadBusy ? "Lần tạo trong cuộc này chưa xong. Bạn có thể gửi tiếp khi ảnh đã xong, hoặc tạo ở cuộc khác."
@@ -288,7 +289,7 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
       onCompose={() => promptInput.current?.focus()} activeItem="create" showSearch={false}>
       <div className="chat-create">
         <aside className="chat-create__sidebar">
-          <ThreadSidebar {...sidebarProps} idPrefix="thread-side" />
+          <ThreadSidebar {...sidebarProps} idPrefix="thread-side" footer={sidebarFooter("thread-side")} />
         </aside>
         <dialog ref={drawer} className="chat-create__drawer" aria-label="Danh sách cuộc tạo ảnh"
           onClick={(event) => { if (event.target === event.currentTarget) drawer.current?.close(); }}
@@ -299,7 +300,7 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
               <Icon name="close" size={18} />
             </button>
           </div>
-          <ThreadSidebar {...sidebarProps} idPrefix="thread-drawer" />
+          <ThreadSidebar {...sidebarProps} idPrefix="thread-drawer" footer={sidebarFooter("thread-drawer")} />
         </dialog>
         <section className="chat-create__main" aria-labelledby="create-page-title">
           <header className="chat-create__header">
