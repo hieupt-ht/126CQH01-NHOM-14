@@ -77,7 +77,7 @@ export default function DashboardPage() {
     if (!userId || UI_PREVIEW || restoredPendingUser.current === userId) return;
     restoredPendingUser.current = userId;
     try {
-      const saved = restorePending(userId);
+      const saved = restorePending(userId, null);
       if (!saved) return;
       pendingRef.current = saved;
       setPendingRequest(saved);
@@ -190,6 +190,7 @@ export default function DashboardPage() {
         aspectRatio,
         style,
         referenceImage,
+        threadId: null,
         pending: pendingRef.current,
         onPendingChange: setPending,
       });

@@ -500,7 +500,7 @@ export default function CreateImagePage() {
       // Discard only the old preview draft, never a real user's unresolved request.
       pending.current = null;
       try {
-        clearPending("ui-preview");
+        clearPending("ui-preview", null);
       } catch {
         // Preview works even when sessionStorage is blocked.
       }
@@ -508,7 +508,7 @@ export default function CreateImagePage() {
     }
     if (!profile.data || jobId) return;
     try {
-      const saved = restorePending(profile.data.user.id);
+      const saved = restorePending(profile.data.user.id, null);
       if (saved) {
         pending.current = saved;
         setPrompt(saved.prompt);
@@ -623,6 +623,7 @@ export default function CreateImagePage() {
         aspectRatio,
         style,
         referenceImage,
+        threadId: null,
         pending: pending.current,
         onPendingChange: (value) => { pending.current = value; },
       });
@@ -654,7 +655,7 @@ export default function CreateImagePage() {
     setJobId("");
     setState("idle");
     pending.current = null;
-    if (profile.data) clearPending(profile.data.user.id);
+    if (profile.data) clearPending(profile.data.user.id, null);
     window.history.replaceState(null, "", "/app/create");
     requestAnimationFrame(() => promptInput.current?.focus());
   };
