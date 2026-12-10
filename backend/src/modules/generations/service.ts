@@ -41,9 +41,11 @@ const TEXT_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 const REFERENCE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
 export class GenerationService {
   private workerId = randomUUID();
-  private running = false;
   private locksReconciled = false;
   private timer?: ReturnType<typeof setTimeout>;
+  private tickInFlight?: Promise<void>;
+  private stopping = false;
+  private readonly inFlight = new Set<Promise<void>>();
   constructor(
     private provider: ImageProvider,
     private storage: ImageStorage,
@@ -266,32 +268,59 @@ export class GenerationService {
     return savedJob;
   }
   start() {
-    if (this.timer || this.running) return;
+    if (this.timer || this.tickInFlight) return;
+    this.stopping = false;
     const tick = async () => {
-      this.running = true;
       try {
         if (!this.locksReconciled) {
           await reconcileGenerationLocks();
           this.locksReconciled = true;
         }
-        await this.runOnce();
+        await this.recoverStale();
         await this.cleanup();
+        this.fillSlots();
       } catch {
         console.error(
           "Worker operation failed; persisted jobs will be reviewed on the next tick.",
         );
-      } finally {
-        this.running = false;
-        if (this.timer) this.timer = setTimeout(tick, 2000);
       }
     };
-    this.timer = setTimeout(tick, 0);
+    const schedule = (delayMs: number) => {
+      this.timer = setTimeout(() => {
+        this.timer = undefined;
+        this.tickInFlight = tick().finally(() => {
+          this.tickInFlight = undefined;
+          if (!this.stopping) schedule(2000);
+        });
+      }, delayMs);
+    };
+    schedule(0);
+  }
+  /** Keep up to workerConcurrency claimAndProcess calls running. Only called after locks are reconciled. */
+  private fillSlots() {
+    const limit = Math.max(1, this.options.workerConcurrency ?? 1);
+    while (!this.stopping && this.inFlight.size < limit) {
+      const run: Promise<void> = this.claimAndProcess()
+        .then((claimed) => {
+          this.inFlight.delete(run);
+          // Refill right away only after real work; an empty queue waits for the next tick.
+          if (claimed) this.fillSlots();
+        })
+        .catch(() => {
+          this.inFlight.delete(run);
+          console.error(
+            "Worker operation failed; persisted jobs will be reviewed on the next tick.",
+          );
+        });
+      this.inFlight.add(run);
+    }
   }
   async stop() {
+    this.stopping = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
-    while (this.running)
-      await new Promise((resolve) => setTimeout(resolve, 50));
+    await this.tickInFlight;
+    while (this.inFlight.size) await Promise.all([...this.inFlight]);
   }
   private async terminal(
     id: Types.ObjectId,
@@ -330,6 +359,11 @@ export class GenerationService {
     if (transitioned) await this.removeReferenceImage(id);
   }
   async runOnce() {
+    if (await this.recoverStale()) return;
+    await this.claimAndProcess();
+  }
+  /** Finalize one dispatched job whose lease expired as needs_review. Never resends it. */
+  private async recoverStale(): Promise<boolean> {
     const now = new Date();
     // Never resend expired dispatched requests. Claim their lease before finalization.
     const stale = await GenerationModel.findOneAndUpdate(
@@ -349,8 +383,13 @@ export class GenerationService {
         "RESULT_UNCERTAIN",
         "Server bị gián đoạn khi đang gọi AI; không tự tạo lại.",
       );
-      return;
+      return true;
     }
+    return false;
+  }
+  /** Claim one expired saving job or the oldest queued job and process it. Returns whether a job was claimed. */
+  private async claimAndProcess(): Promise<boolean> {
+    const now = new Date();
     const lease = {
       owner: this.workerId,
       expiresAt: new Date(Date.now() + 300000),
@@ -374,7 +413,7 @@ export class GenerationService {
         },
         { sort: { createdAt: 1 }, returnDocument: "after" },
       );
-    if (!job) return;
+    if (!job) return false;
     const path = join(this.options.checkpointDir, String(job._id) + ".bin");
     let dispatchStarted = job.status === "saving";
     const heartbeat = setInterval(() => {
@@ -418,7 +457,7 @@ export class GenerationService {
               ? error.message
               : "Chưa xác định kết quả AI. Không tự tạo lại.",
           );
-          return;
+          return true;
         }
         await writeFile(path + ".tmp", bytes, { mode: 0o600 });
         await rename(path + ".tmp", path);
@@ -566,6 +605,7 @@ export class GenerationService {
     } finally {
       clearInterval(heartbeat);
     }
+    return true;
   }
   private async failBeforeDispatch(id: Types.ObjectId) {
     let transitioned = false;

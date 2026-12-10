@@ -97,6 +97,18 @@ test('environment validation rejects invalid values without echoing secrets', ()
   }
 });
 
+test('GENERATION_WORKER_CONCURRENCY defaults to 3 and rejects out-of-range values', () => {
+  assert.equal(validateEnv(validEnvironment).generationWorkerConcurrency, 3);
+  assert.equal(validateEnv({ ...validEnvironment, GENERATION_WORKER_CONCURRENCY: '4' }).generationWorkerConcurrency, 4);
+  assert.equal(validateEnv({ ...validEnvironment, GENERATION_WORKER_CONCURRENCY: '1' }).generationWorkerConcurrency, 1);
+  for (const invalid of ['0', '5', 'abc']) {
+    assert.throws(
+      () => validateEnv({ ...validEnvironment, GENERATION_WORKER_CONCURRENCY: invalid }),
+      (error: unknown) => error instanceof EnvironmentValidationError && /GENERATION_WORKER_CONCURRENCY/.test(error.message),
+    );
+  }
+});
+
 test('authentication can run with generation disabled and no cloud credentials', () => {
   const config = validateEnv({
     ...validEnvironment,
