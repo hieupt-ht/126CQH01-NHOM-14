@@ -39,6 +39,8 @@ export interface GenerationReferenceImage {
 
 export interface Generation {
   userId: Types.ObjectId;
+  threadId: Types.ObjectId | null;
+  continuedFromImageId: Types.ObjectId | null;
   requestKey: string;
   requestFingerprint: string;
   originalPrompt: string;
@@ -113,6 +115,8 @@ const referenceImageSchema = new Schema<GenerationReferenceImage>(
 const generationSchema = new Schema<Generation>(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
+    threadId: { type: Schema.Types.ObjectId, ref: 'Thread', default: null },
+    continuedFromImageId: { type: Schema.Types.ObjectId, ref: 'Image', default: null },
     requestKey: { type: String, required: true },
     requestFingerprint: { type: String, required: true },
     originalPrompt: { type: String, required: true },
@@ -139,5 +143,6 @@ const generationSchema = new Schema<Generation>(
 generationSchema.index({ userId: 1, requestKey: 1 }, { unique: true, name: 'generations_user_request_unique' });
 generationSchema.index({ userId: 1, createdAt: -1, _id: -1 }, { name: 'generations_user_history' });
 generationSchema.index({ status: 1, createdAt: 1 }, { name: 'generations_worker_scan' });
+generationSchema.index({ userId: 1, threadId: 1, createdAt: -1, _id: -1 }, { name: 'generations_user_thread' });
 
 export const GenerationModel: mongoose.Model<Generation> = (mongoose.models.Generation as mongoose.Model<Generation> | undefined) ?? mongoose.model<Generation>('Generation', generationSchema);

@@ -11,7 +11,7 @@ import mongoose from "mongoose";
 import sharp from "sharp";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import { createApp } from "../../src/app.js";
-import { createDeclaredIndexes, GenerationModel, ImageModel, UserModel } from "../../src/models/index.js";
+import { createDeclaredIndexes, GenerationModel, ImageModel, ThreadModel, UserModel } from "../../src/models/index.js";
 import { StorageRegistry, type ImageStorage } from "../../src/storage/storage.js";
 import { GenerationService } from "../../src/modules/generations/service.js";
 import { AvatarService } from "../../src/modules/profile/avatar.js";
@@ -407,7 +407,8 @@ try {
   await GenerationModel.updateOne({ _id: accepted._id }, { $set: {
     status: "succeeded", imageId: syntheticResult._id, completedAt: new Date(),
   } });
-  await UserModel.updateOne({ _id: user._id }, { $set: { activeGenerationId: null } });
+  await UserModel.updateOne({ _id: user._id }, { $set: { activeGenerationCount: 0 } });
+  await ThreadModel.updateMany({}, { $set: { activeGenerationId: null } });
   await page.getByRole("heading", { name: "Ảnh đã được lưu", exact: true }).waitFor();
   await storedCount.getByText(String(savedBefore + 1), { exact: true }).waitFor();
   assert.equal(generationPosts, 1, "only the explicit test CTA may create a job");

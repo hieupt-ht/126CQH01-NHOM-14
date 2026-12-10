@@ -6,15 +6,28 @@
 
 # Frontend/Backend Contract
 
+## Cuộc tạo ảnh (threads) — 10/12/2026 (CONFIRMED)
+
+Chủ dự án cho phép mở trước nghiệm thu. Contract đầy đủ: [api-contract](../backend/api-contract.md) mục "Cuộc tạo ảnh (threads)".
+
+- `GET /threads?cursor=&limit=` → `{ items: ThreadDto[], nextCursor }`, mới hoạt động lên đầu. `GET /threads/:id` → `ThreadDto`. `GET /threads/:id/generations?cursor=&limit=` → job DTO + `imageDeleted`, mới nhất trước (FE đảo để hiển thị).
+- `PATCH /threads/:id` `{ title }` (1–120) → `ThreadDto`. `DELETE /threads/:id` → 204, ẩn cuộc; job/ảnh vẫn ở Lịch sử/Thư viện, job đang chạy vẫn hoàn tất.
+- `POST /threads/:id/fork` `{ generationId }` → 201 `ThreadDto` mới, bắt đầu từ ảnh của job thành công đó. Không tạo job, không trừ lượt. Bấm hai lần tạo hai cuộc nhánh; FE khóa nút khi chờ.
+- `POST /generations` thêm `threadId` tùy chọn (JSON hoặc field multipart). Không có → tạo cuộc mới; response 202 luôn có `threadId`. Có → nối tiếp cuộc đó; nếu cuộc đã có ảnh, server tự dùng ảnh gần nhất làm ảnh tham chiếu đầu tiên (`continuedFromImageId`), FE chỉ được đính kèm thêm tối đa 3 ảnh.
+- `ThreadDto`: `{ id, title, createdAt, lastActivityAt, activeGenerationId, seedImageId, forkedFrom: { threadId, title? } | null, coverImageUrl }`. Job DTO thêm `threadId` (null với job cũ hoặc cuộc đã ẩn) và `continuedFromImageId`.
+- Lỗi: `404 NOT_FOUND` (cuộc không thuộc user, đã ẩn, sai dạng), `409 THREAD_BUSY` (cuộc này có job chưa xong; cuộc khác vẫn gửi được), `409 TOO_MANY_ACTIVE_GENERATIONS` (tối đa 3 job chưa xong/user; giữ nguyên prompt), `409 GENERATION_IN_PROGRESS` (cooldown 3 giây), `503 CONTINUATION_IMAGE_UNAVAILABLE` (chưa trừ lượt, thử lại).
+- Mở lại trang: lấy `activeGenerationId` của cuộc để poll `GET /generations/:id` tiếp, không tạo job mới.
+
+
 ## Ảnh tham chiếu trong trình soạn mô tả — 08/11/2026 (CONFIRMED)
 
 - **CONFIRMED theo yêu cầu chủ dự án 09/11/2026:** Composer tại `/app/create` và `/app` cho phép chọn nhiều ảnh cùng lúc hoặc dán ảnh PNG/JPEG/WebP, tối đa4 ảnh (giới hạn provider đã xác minh), 10 MiB mỗi ảnh, ảnh tĩnh tối đa4096px mỗi cạnh. FE preview bằng object URL và thu hồi URL khi bỏ/thay ảnh.
-- POST `/api/v1/generations` không ảnh tiếp tục nhận JSON `{prompt,aspectRatio?,style?}`. Có ảnh thì nhận `multipart/form-data`: `prompt`, `aspectRatio`, `style`, lặp `referenceImageSha256` (mỗi ảnh một SHA-256 bytes gốc) và lặp `referenceImage` (binary theo cùng thứ tự). Cả hai dùng cùng `Idempotency-Key`, session, Origin, CSRF, quota và giới hạn một job đang chạy.
+- POST `/api/v1/generations` không ảnh tiếp tục nhận JSON `{prompt,aspectRatio?,style?}`. Có ảnh thì nhận `multipart/form-data`: `prompt`, `aspectRatio`, `style`, lặp `referenceImageSha256` (mỗi ảnh một SHA-256 bytes gốc) và lặp `referenceImage` (binary theo cùng thứ tự). Cả hai dùng cùng `Idempotency-Key`, session, Origin, CSRF, quota và giới hạn một job đang chạy. *(Đã thay bởi mục "Cuộc tạo ảnh (threads)" ở trên: giới hạn hiện là một job chưa xong mỗi cuộc và tối đa 3 job chưa xong mỗi user.)*
 - Retry sau khi reload có thể gửi JSON kèm `referenceImageSha256` (mảng theo thứ tự) nhưng không có bytes: nếu job cùng key/hash đã tồn tại, trả lại cùng DTO; nếu chưa tồn tại, trả400 `REFERENCE_IMAGE_REQUIRED` để người dùng chọn/dán lại đúng bộ ảnh theo đúng thứ tự. Hash được tính phía FE chỉ để nhận diện intent; BE luôn băm bytes và xác minh lại.
 - BE xác thực signature/decoded image, MIME, số trang và kích thước; xoay theo orientation, bỏ metadata, chuẩn hóa PNG <=511×511 để đáp ứng model. Không lưu ảnh trong MongoDB/Cloudinary hoặc thư viện; file tạm được lưu mode0600 trong checkpoint dir dùng cho worker, tên dẫn xuất từ ObjectId server và xóa sau khi output inference được checkpoint, hoặc khi job terminal trước đó. History DTO chỉ thêm `usedReferenceImage`.
-- Từ Tổng quan, composer gửi cùng contract và Idempotency-Key như trang Tạo ảnh; Enter gửi yêu cầu, Shift+Enter xuống dòng. Khi nhận HTTP 202, frontend chuyển đến `/app/create?job=<id>` để theo dõi cùng job. Không tạo luồng chat nhiều lượt.
+- Từ Tổng quan, composer gửi cùng contract và Idempotency-Key như trang Tạo ảnh; Enter gửi yêu cầu, Shift+Enter xuống dòng. Khi nhận HTTP 202, frontend chuyển đến `/app/create?job=<id>` để theo dõi cùng job. Không tạo luồng chat nhiều lượt. *(Đã thay bởi mục "Cuộc tạo ảnh (threads)": cuộc tạo ảnh nhiều lượt đã được phép; `?job=<id>` chỉ còn là đường dẫn tương thích, trang Tạo ảnh mở cuộc chứa job đó tại `/app/create/<threadId>`.)*
 - Có ảnh: backend chọn `@cf/black-forest-labs/flux-2-klein-4b` và multipart `input_image_0` đến `input_image_3`; không ảnh tiếp tục `@cf/black-forest-labs/flux-1-schnell`. Frontend không chọn model. Model mới chưa được gọi live trong thay đổi này.
-- UI phải thông báo ảnh và prompt được gửi đến Cloudflare. Tác vụ vẫn là một lượt, một ảnh kết quả; không tạo hội thoại nhiều lượt, không gọi AI lúc chọn/dán ảnh.
+- UI phải thông báo ảnh và prompt được gửi đến Cloudflare. Tác vụ vẫn là một lượt, một ảnh kết quả; không tạo hội thoại nhiều lượt, không gọi AI lúc chọn/dán ảnh. *(Phần "không tạo hội thoại nhiều lượt" đã được thay bởi mục "Cuộc tạo ảnh (threads)"; mỗi lần gửi vẫn tạo đúng một ảnh.)*
 
 Tài liệu model: [FLUX.2 Klein 4B on Workers AI](https://developers.cloudflare.com/changelog/post/2026-01-15-flux-2-klein-4b-workers-ai/). Giá/usage: [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/). Hạn mức tài khoản cần xem trong Cloudflare dashboard; không tự bật billing.
 

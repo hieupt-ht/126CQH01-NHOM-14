@@ -6,6 +6,27 @@
 
 # REST API Contract — bản thiết kế đề xuất
 
+## Cuộc tạo ảnh (threads) — CONFIRMED 10/12/2026
+
+Chủ dự án cho phép mở tính năng này trước nghiệm thu. Mọi endpoint dưới `/api/v1`, cần session + Origin; PATCH/DELETE/POST cần thêm `X-CSRF-Token`. Mọi truy vấn lọc theo user của session và `hiddenAt: null`; cuộc không tồn tại, của người khác, đã ẩn hoặc id sai dạng đều trả cùng `404 NOT_FOUND`. Không nhận `userId` từ client.
+
+| Method / endpoint | Request | Thành công | Lỗi chính |
+|---|---|---|---|
+| `GET /threads` | `?cursor=&limit=` (mặc định 20, tối đa 50) | `200 { items: ThreadDto[], nextCursor }`, sắp `lastActivityAt` giảm dần rồi `_id` | `400 VALIDATION_ERROR`/`INVALID_CURSOR`, `401` |
+| `GET /threads/:id` | — | `200 ThreadDto` | `401`, `404` |
+| `GET /threads/:id/generations` | `?cursor=&limit=` | `200 { items: (JobDto + imageDeleted)[], nextCursor }`, mới nhất trước theo `createdAt`, `_id` | `400`, `401`, `404` |
+| `PATCH /threads/:id` | `{ "title": "..." }` (trim, 1–120, strict) | `200 ThreadDto` | `400`, `401`, `403`, `404` |
+| `DELETE /threads/:id` | — | `204`; chỉ đặt `hiddenAt`. Job/ảnh vẫn ở Lịch sử/Thư viện; job đang chạy vẫn chạy và tự giải phóng khóa | `401`, `403`, `404` |
+| `POST /threads/:id/fork` | `{ "generationId": "<24 hex>" }` (strict) | `201 ThreadDto` của cuộc mới: `seedImageId` = ảnh của job, `forkedFrom`, tên `<tên gốc> (nhánh)`. Không tạo job, không trừ lượt, không gọi provider/Cloudinary | `400`, `401`, `403`, `404` (job không thuộc cuộc, chưa `succeeded`, ảnh đã xóa) |
+| `POST /generations` | Thêm `threadId` tùy chọn (JSON hoặc field multipart, chuỗi 24 hex) | `202 JobDto` có `threadId`. Không có `threadId` → server tạo cuộc mới; có → cuộc phải thuộc user và chưa ẩn | `404 NOT_FOUND` (cuộc không thấy hoặc sai dạng, không trừ lượt), `409 THREAD_BUSY`, `409 TOO_MANY_ACTIVE_GENERATIONS`, `503 CONTINUATION_IMAGE_UNAVAILABLE` |
+
+`ThreadDto`: `{ id, title, createdAt, lastActivityAt, activeGenerationId: string|null, seedImageId: string|null, forkedFrom: { threadId, title? }|null, coverImageUrl: string|null }`. `forkedFrom.title` bị bỏ khi cuộc gốc đã ẩn. `coverImageUrl` = `/api/v1/images/<id>/content` của ảnh thành công mới nhất chưa xóa trong cuộc, nếu không thì ảnh seed (nếu chưa xóa), nếu không thì null.
+
+`JobDto` (POST/GET `/generations`, `/generations/:id`, `/threads/:id/generations`) thêm `threadId` (string chỉ khi cuộc thuộc user và chưa ẩn; null với job cũ hoặc cuộc đã ẩn) và `continuedFromImageId` (ảnh trước được server dùng làm ảnh tham chiếu đầu tiên, hoặc null). `GET /generations/:id` vẫn đọc được job của cuộc đã ẩn để poll tiếp.
+
+Mã lỗi mới: `THREAD_BUSY` (409, cuộc đang có job chưa xong), `TOO_MANY_ACTIVE_GENERATIONS` (409, tối đa 3 job chưa xong/user), `CONTINUATION_IMAGE_UNAVAILABLE` (503, chưa đọc được ảnh trước; chưa tạo job, chưa trừ lượt). `GENERATION_IN_PROGRESS` (409) nay là cooldown 3 giây giữa hai lần gửi của cùng user.
+
+
 ## Ảnh tham chiếu cho generation — CONFIRMED 08/11/2026
 
 `POST /api/v1/generations` tiếp tục nhận JSON `{prompt, aspectRatio?, style?}` cho text-only. Với 1–4 ảnh đầu vào, nhận `multipart/form-data` gồm `prompt`, `aspectRatio`, `style`, các field lặp `referenceImageSha256` và `referenceImage` binary theo cùng thứ tự. Mỗi file tối đa 10 MiB, PNG/JPEG/WebP tĩnh, cạnh tối đa4096px. Request cùng dùng session + Origin + CSRF + `Idempotency-Key`; prompt/options/hash theo thứ tự là fingerprint của intent và cùng một key với payload khác trả409.

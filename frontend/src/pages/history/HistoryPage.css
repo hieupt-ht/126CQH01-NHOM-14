@@ -35,6 +35,8 @@
 .history-table__muted { color: var(--text-secondary); font-size: 9px; line-height: 1.5; }
 .history-row-action { display: inline-flex; align-items: center; gap: 5px; padding: 5px 0; border: 0; background: transparent; color: var(--accent-cyan); font: inherit; font-size: 9px; }
 .history-row-action:hover { color: var(--accent-cyan-hover); }
+.history-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.history-row-actions a.history-row-action { text-decoration: none; }
 .history-row-action svg { transition: transform var(--transition-fast); }
 .history-row-action:hover svg { transform: translateX(2px); }
 .history-cards { display: none; }

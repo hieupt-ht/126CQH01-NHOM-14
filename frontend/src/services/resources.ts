@@ -28,6 +28,10 @@ export type GenerationRecord = {
     | "failed"
     | "needs_review";
   imageId: string | null;
+  /** Null for legacy jobs or jobs whose thread is hidden. */
+  threadId: string | null;
+  /** Set when the server continued from the thread's latest image (not a user attachment). */
+  continuedFromImageId: string | null;
   imageDeleted?: boolean;
   startedAt: string | null;
   completedAt: string | null;

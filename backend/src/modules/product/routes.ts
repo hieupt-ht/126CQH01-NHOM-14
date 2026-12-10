@@ -12,7 +12,6 @@ import {
   UserModel,
 } from "../../models/index.js";
 import type { ImageDocument } from "../../models/image.model.js";
-import type { GenerationDocument } from "../../models/generation.model.js";
 import {
   principal,
   parseInput,
@@ -26,6 +25,8 @@ import { ASPECT_RATIOS, IMAGE_STYLES } from "../generations/presentation.js";
 import type { StorageRegistry } from "../../storage/storage.js";
 import { digest } from "../../storage/storage.js";
 import { MAX_REFERENCE_IMAGE_BYTES, normalizeReferenceImage } from "../generations/reference-image.js";
+import { createThreadRouter } from "../threads/routes.js";
+import { cursorFor, jobDto, objectId, pageQuery, visibleThreadIdsOf } from "./http-helpers.js";
 
 export type ProductDependencies = {
   avatars?: AvatarService;
@@ -49,81 +50,6 @@ export function imageDto(image: ImageDocument) {
     downloadUrl: "/api/v1/images/" + image._id + "/download",
   };
 }
-function jobDto(job: GenerationDocument) {
-  return {
-    id: String(job._id),
-    prompt: job.originalPrompt,
-    aspectRatio: job.settings.aspectRatio ?? "auto",
-    style: job.settings.style ?? "none",
-    usedReferenceImage: Boolean(job.referenceImage || job.referenceImages?.length),
-    status: job.status,
-    model: job.model,
-    createdAt: job.createdAt,
-    startedAt: job.startedAt,
-    completedAt: job.completedAt,
-    durationMs: job.durationMs,
-    imageId: job.imageId ? String(job.imageId) : null,
-    error: job.error
-      ? { code: job.error.code, message: job.error.safeMessage }
-      : null,
-  };
-}
-function objectId(value: unknown) {
-  if (typeof value !== "string" || !/^[a-f0-9]{24}$/i.test(value))
-    throw new AppError(404, "NOT_FOUND", "Không tìm thấy dữ liệu.");
-  return new Types.ObjectId(value);
-}
-function pageQuery(query: unknown) {
-  const parsed = parseInput(
-    z
-      .object({
-        limit: z.coerce.number().int().min(1).max(50).default(20),
-        cursor: z.string().max(300).optional(),
-      })
-      .strict(),
-    query,
-  );
-  let filter = {};
-  if (parsed.cursor !== undefined) {
-    try {
-      if (!/^[A-Za-z0-9_-]+$/.test(parsed.cursor) ||
-          Buffer.from(parsed.cursor, "base64url").toString("base64url") !== parsed.cursor)
-        throw new Error("Invalid base64url");
-      const cursor = z
-        .object({
-          id: z.string().regex(/^[a-f0-9]{24}$/),
-          date: z.string().datetime(),
-        })
-        .strict()
-        .parse(JSON.parse(Buffer.from(parsed.cursor, "base64url").toString()));
-      const date = new Date(cursor.date),
-        id = new Types.ObjectId(cursor.id);
-      filter = {
-        $or: [
-          { createdAt: { $lt: date } },
-          { createdAt: date, _id: { $lt: id } },
-        ],
-      };
-    } catch {
-      throw new AppError(400, "INVALID_CURSOR", "Mã phân trang không hợp lệ.");
-    }
-  }
-  return { limit: parsed.limit, filter };
-}
-function cursorFor(
-  records: { _id: Types.ObjectId; createdAt: Date }[],
-  limit: number,
-) {
-  const last = records[Math.min(limit, records.length) - 1];
-  return records.length > limit
-    ? Buffer.from(
-        JSON.stringify({
-          id: String(last._id),
-          date: last.createdAt.toISOString(),
-        }),
-      ).toString("base64url")
-    : null;
-}
 export function createProductRouter(
   config: AuthConfig,
   dependencies: ProductDependencies = {},
@@ -136,6 +62,7 @@ export function createProductRouter(
       : requireCsrf(request, response, next),
   );
   const owner = (response: Response) => principal(response).user._id;
+  router.use("/threads", createThreadRouter(owner));
   const avatarAttempts = new Map<string, { count: number; resetAt: number }>();
   router.put("/users/me/avatar", raw({ type: ["image/png", "image/jpeg", "image/webp"], limit: MAX_AVATAR_BYTES, inflate: false }), async (request, response) => {
     if (!dependencies.avatars) throw new AppError(503, "STORAGE_NOT_CONFIGURED", "Chưa cấu hình kho ảnh đại diện.");
@@ -180,12 +107,14 @@ export function createProductRouter(
       style: z.enum(IMAGE_STYLES).default("none"),
       prompt: promptSchema,
       referenceImageSha256: z.union([z.string().regex(/^[a-f0-9]{64}$/i), z.array(z.string().regex(/^[a-f0-9]{64}$/i)).min(1).max(4)]).optional(),
+      threadId: z.string().max(100).optional(),
     }).strict();
     let prompt: string;
     let aspectRatio: (typeof ASPECT_RATIOS)[number];
     let style: (typeof IMAGE_STYLES)[number];
     let referenceImage: Awaited<ReturnType<typeof normalizeReferenceImage>>[] = [];
     let expectedHash: string[] | undefined;
+    let threadId: Types.ObjectId | undefined;
     if (mime === "multipart/form-data") {
       if (!Buffer.isBuffer(request.body))
         throw new AppError(400, "INVALID_REFERENCE_IMAGE", "Ảnh tham chiếu bị thiếu.");
@@ -199,9 +128,9 @@ export function createProductRouter(
       } catch {
         throw new AppError(400, "INVALID_REFERENCE_IMAGE", "Dữ liệu ảnh đính kèm không hợp lệ.");
       }
-      const allowedFields = new Set(["prompt", "aspectRatio", "style", "referenceImage", "referenceImageSha256"]);
+      const allowedFields = new Set(["prompt", "aspectRatio", "style", "referenceImage", "referenceImageSha256", "threadId"]);
       if ([...form.keys()].some((field) => !allowedFields.has(field)) ||
-          ["prompt", "aspectRatio", "style"].some((field) => form.getAll(field).length > 1))
+          ["prompt", "aspectRatio", "style", "threadId"].some((field) => form.getAll(field).length > 1))
         throw new AppError(400, "INVALID_REFERENCE_IMAGE", "Thông tin ảnh đính kèm không hợp lệ.");
       const uploadedFiles = form.getAll("referenceImage");
       const hashes = form.getAll("referenceImageSha256");
@@ -220,11 +149,14 @@ export function createProductRouter(
       prompt = parseInput(promptSchema, form.get("prompt"));
       aspectRatio = parseInput(z.enum(ASPECT_RATIOS).default("auto"), form.get("aspectRatio") ?? undefined);
       style = parseInput(z.enum(IMAGE_STYLES).default("none"), form.get("style") ?? undefined);
+      const formThreadId = form.get("threadId");
+      if (formThreadId !== null) threadId = objectId(formThreadId);
     } else if (mime === "application/json") {
       const input = parseInput(jsonInputSchema, request.body);
       prompt = input.prompt;
       aspectRatio = input.aspectRatio;
       style = input.style;
+      if (input.threadId !== undefined) threadId = objectId(input.threadId);
       const hashes = input.referenceImageSha256;
       expectedHash = hashes === undefined ? undefined : (Array.isArray(hashes) ? hashes : [hashes]).map(hash => hash.toLowerCase());
     } else {
@@ -247,8 +179,9 @@ export function createProductRouter(
       { aspectRatio, style },
       referenceImage,
       expectedHash,
+      threadId,
     );
-    response.status(202).json({ success: true, data: jobDto(job!) });
+    response.status(202).json({ success: true, data: jobDto(job!, await visibleThreadIdsOf(owner(response), [job!])) });
   });
   router.get("/generations", async (request, response) => {
     const { limit, filter } = pageQuery(request.query);
@@ -268,13 +201,14 @@ export function createProductRouter(
         }).select("_id")
       ).map((image) => String(image._id)),
     );
+    const visibleThreads = await visibleThreadIdsOf(owner(response), jobs);
     response.json({
       success: true,
       data: {
         items: jobs
           .slice(0, limit)
           .map((job) => ({
-            ...jobDto(job),
+            ...jobDto(job, visibleThreads),
             imageDeleted: Boolean(
               job.imageId && !available.has(String(job.imageId)),
             ),
@@ -298,7 +232,7 @@ export function createProductRouter(
       : false;
     response.json({
       success: true,
-      data: { ...jobDto(job), imageDeleted: Boolean(job.imageId && !exists) },
+      data: { ...jobDto(job, await visibleThreadIdsOf(owner(response), [job])), imageDeleted: Boolean(job.imageId && !exists) },
     });
   });
   router.get("/images", async (request, response) => {
