@@ -101,13 +101,22 @@ export async function reconcileGenerationLocks(): Promise<void> {
   const unfinished = await GenerationModel.find({ status: { $in: UNFINISHED_STATUSES } })
     .select({ _id: 1, userId: 1, threadId: 1 })
     .lean();
-  const unfinishedIds = unfinished.map((job) => job._id);
+  const isUnfinished = (status: string | undefined) => (UNFINISHED_STATUSES as readonly string[]).includes(status ?? "");
 
-  // Threads pointing at a job that is no longer unfinished: clear (a finished job never reopens).
-  await ThreadModel.updateMany(
-    { activeGenerationId: { $ne: null, $nin: unfinishedIds } },
-    { $set: { activeGenerationId: null } },
-  );
+  // Stale thread locks: decide per thread from the job's status read now, not from the snapshot
+  // above, so a job accepted concurrently (HTTP runs while the first tick reconciles) keeps its
+  // lock. A finished job never reopens, and the filter on the exact id leaves newer locks alone.
+  const lockedThreads = await ThreadModel.find({ activeGenerationId: { $ne: null } })
+    .select({ _id: 1, activeGenerationId: 1 })
+    .lean();
+  for (const thread of lockedThreads) {
+    const lockedJob = await GenerationModel.findById(thread.activeGenerationId).select({ status: 1 }).lean();
+    if (isUnfinished(lockedJob?.status)) continue;
+    await ThreadModel.updateOne(
+      { _id: thread._id, activeGenerationId: thread.activeGenerationId },
+      { $set: { activeGenerationId: null } },
+    );
+  }
   for (const job of unfinished) {
     if (!job.threadId) continue;
     const locked = await ThreadModel.updateOne(
@@ -117,7 +126,7 @@ export async function reconcileGenerationLocks(): Promise<void> {
     if (!locked.modifiedCount) continue;
     // The job may have finished between the read and the lock; undo so the thread is not stuck.
     const current = await GenerationModel.findById(job._id).select({ status: 1 }).lean();
-    if (!current || !(UNFINISHED_STATUSES as readonly string[]).includes(current.status))
+    if (!isUnfinished(current?.status))
       await ThreadModel.updateOne({ _id: job.threadId, activeGenerationId: job._id }, { $set: { activeGenerationId: null } });
   }
 
@@ -129,8 +138,9 @@ export async function reconcileGenerationLocks(): Promise<void> {
   for (const user of flagged) userIds.set(String(user._id), user._id);
 
   for (const userId of userIds.values()) {
-    // Per-user transaction: a concurrent accept/release touches the same user document, so the
-    // count and the write either see it or abort with a write conflict and retry.
+    // Per-user transaction: accept (lastGenerationAt + $inc) and a counted release ($inc) both
+    // write this user document, so a concurrent one either commits before the count snapshot or
+    // makes one of the two transactions abort with a write conflict and retry on fresh data.
     await mongoose.connection.transaction(async (session) => {
       const count = await GenerationModel.countDocuments({ userId, status: { $in: UNFINISHED_STATUSES } }).session(session);
       await UserModel.updateOne(

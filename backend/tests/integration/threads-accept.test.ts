@@ -221,6 +221,99 @@ test("thread locks, active generation cap and new-thread accept", { timeout: 180
       assert.equal((await UserModel.findById(user._id))!.activeGenerationCount, 2);
     });
 
+    await t.test("reconcile keeps the lock of a job accepted after its snapshot", async () => {
+      await reset();
+      const user = await newUser();
+      const service = make();
+      let lateJob: Awaited<ReturnType<typeof service.accept>> = null;
+      // Inject an accept right after reconcile's unfinished-job snapshot resolves (as a concurrent
+      // HTTP request would), by wrapping only the first GenerationModel.find call.
+      const originalFind = GenerationModel.find;
+      let injected = false;
+      GenerationModel.find = function (this: typeof GenerationModel, ...args: Parameters<typeof originalFind>) {
+        const query = originalFind.apply(this, args);
+        if (injected) return query;
+        injected = true;
+        const exec = query.exec.bind(query);
+        query.exec = (async (...execArgs: Parameters<typeof exec>) => {
+          const result = await exec(...execArgs);
+          lateJob = await service.accept(user._id, "late-accept-request-key", "Synthetic late accept");
+          return result;
+        }) as typeof query.exec;
+        return query;
+      } as typeof originalFind;
+      try {
+        await reconcileGenerationLocks();
+      } finally {
+        GenerationModel.find = originalFind;
+      }
+      assert.ok(injected);
+      const job = lateJob as Awaited<ReturnType<typeof service.accept>>;
+      assert.ok(job?.threadId);
+      assert.equal(String((await ThreadModel.findById(job.threadId))!.activeGenerationId), String(job._id));
+      assert.equal((await UserModel.findById(user._id))!.activeGenerationCount, 1);
+      await assert.rejects(
+        service.accept(user._id, "late-second-request-key", "Synthetic second", undefined, undefined, undefined, job.threadId),
+        isCode("THREAD_BUSY", 409),
+      );
+      // Finishing the job releases the lock and the counter exactly once.
+      const finisher = make(0, { async generate() { throw new AppError(502, "PROVIDER_REJECTED", "Synthetic provider rejection."); } });
+      await finisher.runOnce();
+      assert.equal((await GenerationModel.findById(job._id))!.status, "failed");
+      assert.equal((await ThreadModel.findById(job.threadId))!.activeGenerationId, null);
+      assert.equal((await UserModel.findById(user._id))!.activeGenerationCount, 0);
+    });
+
+    async function legacyJob(userId: Types.ObjectId, requestKey: string) {
+      const [job] = await GenerationModel.create([{
+        userId, requestKey, requestFingerprint: "b".repeat(64), originalPrompt: "Synthetic legacy job", submittedPrompt: "Synthetic legacy job",
+        provider: "cloudflare", model: "@cf/black-forest-labs/flux-1-schnell", settings: { steps: 4 }, status: "queued",
+        quotaReservation: { dateKey: new Date().toISOString().slice(0, 10), userReserved: true, appReserved: true, releasedAt: null },
+      }]);
+      assert.equal(job.threadId, null);
+      return job;
+    }
+
+    await t.test("legacy job release with the old flag still set clears it without decrementing", async () => {
+      await reset();
+      // Counter 1 belongs to some other counted job; the flagged legacy job was never counted.
+      const user = await UserModel.create({
+        displayName: "Legacy flag fixture", email: "legacy-flag@example.test", passwordHash: "unused-fixture-hash",
+        activeGenerationCount: 1,
+      });
+      const job = await legacyJob(user._id, "legacy-flag-request-key");
+      await UserModel.updateOne({ _id: user._id }, { $set: { activeGenerationId: job._id } });
+      const service = make(0, { async generate() { throw new AppError(502, "PROVIDER_REJECTED", "Synthetic provider rejection."); } });
+      await service.runOnce();
+      assert.equal((await GenerationModel.findById(job._id))!.status, "failed");
+      const after = await UserModel.findById(user._id);
+      assert.equal(after!.activeGenerationId, null);
+      assert.equal(after!.activeGenerationCount, 1);
+      await service.runOnce();
+      assert.equal((await UserModel.findById(user._id))!.activeGenerationCount, 1);
+    });
+
+    await t.test("legacy job release after reconcile decrements the counter once", async () => {
+      await reset();
+      const user = await UserModel.create({
+        displayName: "Legacy reconciled fixture", email: "legacy-reconciled@example.test", passwordHash: "unused-fixture-hash",
+      });
+      const job = await legacyJob(user._id, "legacy-reconciled-request-key");
+      await UserModel.updateOne({ _id: user._id }, { $set: { activeGenerationId: job._id, activeGenerationCount: 0 } });
+      await reconcileGenerationLocks();
+      const reconciled = await UserModel.findById(user._id);
+      assert.equal(reconciled!.activeGenerationId, null);
+      assert.equal(reconciled!.activeGenerationCount, 1);
+      const service = make(0, { async generate() { return png; } });
+      await service.runOnce();
+      assert.equal((await GenerationModel.findById(job._id))!.status, "succeeded");
+      const after = await UserModel.findById(user._id);
+      assert.equal(after!.activeGenerationId, null);
+      assert.equal(after!.activeGenerationCount, 0);
+      await service.runOnce();
+      assert.equal((await UserModel.findById(user._id))!.activeGenerationCount, 0);
+    });
+
     await t.test("thread title keeps surrogate pairs", () => {
       const title = threadTitleFromPrompt("a".repeat(59) + "😀b");
       assert.ok(title.endsWith("😀…"));
