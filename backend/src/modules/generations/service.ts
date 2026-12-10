@@ -12,6 +12,7 @@ import {
 } from "../../models/index.js";
 import { acquireGenerationLocks, reconcileGenerationLocks, releaseGenerationLocks } from "./locks.js";
 import { threadTitleFromPrompt } from "../threads/title.js";
+import { continuationUnavailable, findContinuationImage, loadContinuationReference } from "./continuation.js";
 import { AppError } from "../../errors/app-error.js";
 import type { GenerationDocument } from "../../models/generation.model.js";
 import type { NormalizedReferenceImage } from "./reference-image.js";
@@ -64,7 +65,9 @@ export class GenerationService {
     ]);
   }
   private matchReplay(job: GenerationDocument, fingerprint: string, prompt: string, presentation: Presentation, referenceSha256: string[] | null) {
-    const savedHashes = job.referenceImages?.length ? job.referenceImages.map(image => image.sha256) : job.referenceImage ? [job.referenceImage.sha256] : [];
+    const allHashes = job.referenceImages?.length ? job.referenceImages.map(image => image.sha256) : job.referenceImage ? [job.referenceImage.sha256] : [];
+    // The continuation image is chosen by the server, not sent by the client: compare only attachments.
+    const savedHashes = job.continuedFromImageId ? allHashes.slice(1) : allHashes;
     if (job.requestFingerprint !== fingerprint || job.originalPrompt !== prompt ||
       (job.settings.aspectRatio ?? "auto") !== presentation.aspectRatio ||
       (job.settings.style ?? "none") !== presentation.style ||
@@ -85,10 +88,10 @@ export class GenerationService {
     expectedReferenceSha256?: string | string[],
     threadId?: Types.ObjectId | null,
   ) {
-    const referenceImages = referenceImage ? (Array.isArray(referenceImage) ? referenceImage : [referenceImage]) : [];
+    const attachedImages = referenceImage ? (Array.isArray(referenceImage) ? referenceImage : [referenceImage]) : [];
     const expectedHashes = expectedReferenceSha256 === undefined ? undefined : Array.isArray(expectedReferenceSha256) ? expectedReferenceSha256 : [expectedReferenceSha256];
-    const referenceSha256 = referenceImages.length ? referenceImages.map(image => image.sha256) : expectedHashes ?? null;
-    if (referenceImages.length > 4 || (expectedHashes && referenceImages.length && JSON.stringify(referenceImages.map(image => image.sha256)) !== JSON.stringify(expectedHashes)))
+    const referenceSha256 = attachedImages.length ? attachedImages.map(image => image.sha256) : expectedHashes ?? null;
+    if (attachedImages.length > 4 || (expectedHashes && attachedImages.length && JSON.stringify(attachedImages.map(image => image.sha256)) !== JSON.stringify(expectedHashes)))
       throw new AppError(400, "INVALID_REFERENCE_IMAGE", "Ảnh tham chiếu không khớp yêu cầu.");
     if (referenceSha256?.some(hash => !/^[a-f0-9]{64}$/.test(hash)))
       throw new AppError(400, "INVALID_REFERENCE_IMAGE", "Ảnh tham chiếu không hợp lệ.");
@@ -102,8 +105,29 @@ export class GenerationService {
     const fingerprint = createHash("sha256").update(threadIntent).digest("hex");
     const replay = await GenerationModel.findOne({ userId, requestKey });
     if (replay) return this.matchReplay(replay, fingerprint, prompt, presentation, referenceSha256);
-    if (referenceSha256?.length && !referenceImages.length)
+    if (referenceSha256?.length && !attachedImages.length)
       throw new AppError(400, "REFERENCE_IMAGE_REQUIRED", "Hãy đính kèm lại ảnh để gửi yêu cầu này.");
+    // Continuation image is selected and read before the transaction: a read failure must not
+    // reserve quota, create a job or take a thread lock. The transaction re-checks the thread.
+    let continuedFromImageId: Types.ObjectId | null = null;
+    const referenceImages = [...attachedImages];
+    if (threadId) {
+      const thread = await ThreadModel.findOne({ _id: threadId, userId, hiddenAt: null });
+      if (!thread) throw new AppError(404, "NOT_FOUND", "Không tìm thấy cuộc tạo ảnh.");
+      const continuation = await findContinuationImage(userId, thread);
+      if (continuation) {
+        if (attachedImages.length > 3)
+          throw new AppError(400, "INVALID_REFERENCE_IMAGE", "Cuộc này đã dùng ảnh trước làm tham chiếu; chỉ đính kèm thêm tối đa 3 ảnh.");
+        let storage: ImageStorage;
+        try {
+          storage = this.registry?.forObject(continuation.storage) ?? this.storage;
+        } catch {
+          throw continuationUnavailable();
+        }
+        referenceImages.unshift(await loadContinuationReference(continuation, storage));
+        continuedFromImageId = continuation._id;
+      }
+    }
     let submittedPrompt = prompt;
     if (this.promptTranslationEnabled && containsVietnameseText(prompt)) {
       if (!this.promptTranslator)
@@ -191,6 +215,7 @@ export class GenerationService {
               _id: id,
               userId,
               threadId: jobThreadId,
+              continuedFromImageId,
               requestKey,
               requestFingerprint: fingerprint,
               originalPrompt: prompt,
