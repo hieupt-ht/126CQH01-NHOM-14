@@ -15,7 +15,7 @@ import { DailyUsageModel } from '../src/models/daily-usage.model.js';
 import { GENERATION_STATUSES, GenerationModel } from '../src/models/generation.model.js';
 import { ImageModel } from '../src/models/image.model.js';
 import { SessionModel } from '../src/models/session.model.js';
-import { createDeclaredIndexes, UserModel } from '../src/models/index.js';
+import { createDeclaredIndexes, ThreadModel, UserModel } from '../src/models/index.js';
 import { shutdown } from '../src/server.js';
 
 const validEnvironment = {
@@ -197,6 +197,40 @@ test('image schema validates metadata, storage references, formats and defaults'
 
   const invalid = new ImageModel({ ...image.toObject(), format: 'gif', width: 0 });
   await assert.rejects(invalid.validate());
+});
+
+test("threads: schema defaults and declared indexes", () => {
+  const thread = new ThreadModel({ userId: new mongoose.Types.ObjectId(), title: 'Phong cảnh', lastActivityAt: new Date() });
+  assert.equal(thread.validateSync(), undefined);
+  assert.equal(thread.activeGenerationId, null);
+  assert.equal(thread.forkedFrom, null);
+  assert.equal(thread.seedImageId, null);
+  assert.equal(thread.hiddenAt, null);
+  assert.equal(thread.schema.options.autoIndex, false);
+
+  const longTitle = new ThreadModel({ userId: new mongoose.Types.ObjectId(), title: 'a'.repeat(121), lastActivityAt: new Date() });
+  assert.ok(longTitle.validateSync()?.errors.title);
+
+  const generation = new GenerationModel({
+    userId: new mongoose.Types.ObjectId(),
+    requestKey: 'request-thread',
+    requestFingerprint: 'fingerprint-thread',
+    originalPrompt: 'A quiet landscape',
+    submittedPrompt: 'A quiet landscape',
+    provider: 'cloudflare',
+    model: 'configured-image-model',
+    quotaReservation: { dateKey: '2026-12-10', userReserved: true, appReserved: true },
+  });
+  assert.equal(generation.threadId, null);
+  assert.equal(generation.continuedFromImageId, null);
+
+  const user = new UserModel({ displayName: 'Linh', email: 'linh@example.test', passwordHash: 'test-hash' });
+  assert.equal(user.activeGenerationCount, 0);
+  user.activeGenerationCount = 4;
+  assert.ok(user.validateSync()?.errors.activeGenerationCount);
+
+  assert.equal(ThreadModel.schema.indexes().some(([, options]) => options.name === 'threads_user_activity'), true);
+  assert.equal(GenerationModel.schema.indexes().some(([, options]) => options.name === 'generations_user_thread'), true);
 });
 
 test('daily usage schema declares its compound unique scope and date key', async () => {
