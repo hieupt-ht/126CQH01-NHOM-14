@@ -10,7 +10,7 @@
 
 Chủ dự án cho phép mở trước nghiệm thu. Contract đầy đủ: [api-contract](../backend/api-contract.md) mục "Cuộc tạo ảnh (threads)".
 
-- `GET /threads?cursor=&limit=` → `{ items: ThreadDto[], nextCursor }`, mới hoạt động lên đầu. `GET /threads/:id` → `ThreadDto`. `GET /threads/:id/generations?cursor=&limit=` → job DTO + `imageDeleted`, mới nhất trước (FE đảo để hiển thị).
+- `GET /threads?cursor=&limit=` → `{ items: ThreadDto[], nextCursor }`, mới hoạt động lên đầu. `GET /threads/:id` → `ThreadDto`. `GET /threads/:id/generations?cursor=&limit=` → job DTO + `imageDeleted`, mới nhất trước (FE đảo để hiển thị). Mỗi item có thêm `videos: VideoSummary[]` (ảnh động của ảnh đó, cũ trước; `{ id, imageId, status, prompt, durationSeconds, createdAt, contentUrl }`, `contentUrl` chỉ có khi `succeeded`, `temporary` hiển thị là `needs_review`); luôn `[]` khi tính năng video tắt hoặc ảnh đã xóa.
 - `PATCH /threads/:id` `{ title }` (1–120) → `ThreadDto`. `DELETE /threads/:id` → 204, ẩn cuộc; job/ảnh vẫn ở Lịch sử/Thư viện, job đang chạy vẫn hoàn tất.
 - `POST /threads/:id/fork` `{ generationId }` → 201 `ThreadDto` mới, bắt đầu từ ảnh của job thành công đó. Không tạo job, không trừ lượt. Bấm hai lần tạo hai cuộc nhánh; FE khóa nút khi chờ.
 - `POST /generations` thêm `threadId` tùy chọn (JSON hoặc field multipart). Không có → tạo cuộc mới; response 202 luôn có `threadId`. Có → nối tiếp cuộc đó; nếu cuộc đã có ảnh, server tự dùng ảnh gần nhất làm ảnh tham chiếu đầu tiên (`continuedFromImageId`), FE chỉ được đính kèm thêm tối đa 3 ảnh.
