@@ -126,8 +126,6 @@ export function validateEnv(source: EnvSource = process.env): AppConfig {
     throw new EnvironmentValidationError('CLOUDINARY_CLOUD_NAME is invalid.');
   const generationEnabled = readBoolean(source, 'GENERATION_ENABLED', false);
   const promptTranslationEnabled = readBoolean(source, 'PROMPT_TRANSLATION_ENABLED', false);
-  if (nodeEnv === 'production' && promptTranslationEnabled)
-    throw new EnvironmentValidationError('PROMPT_TRANSLATION_ENABLED cannot be true in production before approval.');
   if (generationEnabled) {
     for (const key of ['CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN', ...cloudKeys])
       if (!source[key]?.trim()) throw new EnvironmentValidationError(key + ' is required when GENERATION_ENABLED=true.');

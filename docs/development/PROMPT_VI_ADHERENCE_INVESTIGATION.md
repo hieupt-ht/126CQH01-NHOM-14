@@ -134,7 +134,7 @@ No live inference or translation was triggered by this verification.
 
 - **CONFIRMED:** Issue #17 and PRD §6.1 require the submitted prompt to be sent directly without automatic translation, rewrite or truncation. Issue #1 requires Vietnamese prompt input and preservation of Vietnamese characters.
 - **CONFIRMED:** the current implemented API is `POST /api/v1/generations` with `{prompt}` and `Idempotency-Key`; the GET DTO exposes the original prompt. Current prompt limit is 2,048 JavaScript UTF-16 code units.
-- **PROPOSAL:** the local experiment can translate Vietnamese text through Cloudflare Workers AI `@cf/meta/m2m100-1.2b`, controlled by `PROMPT_TRANSLATION_ENABLED`. The flag defaults to false and startup rejects it in production. This does not authorize enabling it for users.
+- **PROPOSAL:** the local experiment can translate Vietnamese text through Cloudflare Workers AI `@cf/meta/m2m100-1.2b`, controlled by `PROMPT_TRANSLATION_ENABLED`. The flag defaults to false. **CONFIRMED (11/12/2026):** the project owner approved enabling it in production.
 - **OPEN QUESTION:** approval is needed before product use because translation conflicts with PRD §6.1 / Issue #17 and adds an external processing step, latency and shared Cloudflare AI usage. See [OPEN_QUESTIONS](../project/OPEN_QUESTIONS.md).
 
 ## Code-path evidence
@@ -151,7 +151,7 @@ This is evidence that the application path preserves the prompt. It does **not**
 
 ## Prototype behavior
 
-- `PROMPT_TRANSLATION_ENABLED` defaults to `false`; it is rejected when `NODE_ENV=production`.
+- `PROMPT_TRANSLATION_ENABLED` defaults to `false`. Since 11/12/2026 (owner approval) it is also allowed when `NODE_ENV=production`.
 - Only strings containing precomposed Vietnamese letters are translated. English-only input passes unchanged. Mixed input is sent as Vietnamese with the English clauses included; M2M100 may still alter those clauses, so this needs evaluation. Unaccented Vietnamese is not reliably detected and will pass through unchanged.
 - The translation adapter uses a fixed model, source and target language, 10-second timeout, safe errors and no retries. A failed/malformed/empty translation returns an error before creating a job or reserving quota. Translation failures reuse the existing safe `GENERATION_FAILED` code; over-limit translation reuses `INVALID_PROMPT`. The prompt is never logged.
 - A translation above 2,048 UTF-16 code units is rejected before job/quota creation. The limit mirrors the app's current accepted prompt ceiling as a conservative guard; it is not a claim that Cloudflare documents this exact provider maximum.
