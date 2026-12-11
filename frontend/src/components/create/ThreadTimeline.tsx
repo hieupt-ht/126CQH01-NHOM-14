@@ -16,8 +16,8 @@ export default function ThreadTimeline({
   /** Resolves to the number of entries prepended. */
   loadOlder(): Promise<number>;
   onFork(generationId: string): void;
-  /** Opens the motion (ảnh động) dialog for a saved image. */
-  onMotion?(imageId: string): void;
+  /** Switches the composer to motion mode for a saved image. */
+  onMotion?(imageId: string, prompt: string): void;
   forkingId?: string | null;
   seedImage?: ImageRecord | null;
   seedDeleted?: boolean;

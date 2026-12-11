@@ -5,7 +5,8 @@ import Icon from "../../components/ui/Icon";
 import PromptEditor from "../../components/create/PromptEditor";
 import ThreadSidebar from "../../components/create/ThreadSidebar";
 import ThreadTimeline from "../../components/create/ThreadTimeline";
-import MotionPreview from "../../components/create/MotionPreview";
+import MotionComposer, { type MotionSource } from "../../components/create/MotionComposer";
+import type { VideoSummary } from "../../services/videos";
 import { validatePrompt } from "../../domain/prompt";
 import "./CreateImagePage.css";
 import "../../components/create/ChatCreate.css";
@@ -87,7 +88,7 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
   const [referenceImage, setReferenceImage] = useState<File[]>([]);
   const [posting, setPosting] = useState(false);
   const [forkingId, setForkingId] = useState<string | null>(null);
-  const [motionImage, setMotionImage] = useState<string | null>(null);
+  const [motionSource, setMotionSource] = useState<MotionSource | null>(null);
   const [usageRefreshKey, setUsageRefreshKey] = useState(0);
   const usage = useResource<UsageRecord>("/usage/me", usageRefreshKey);
   const stats = useResource<StatsRecord>("/stats/me", usageRefreshKey);
@@ -250,6 +251,14 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
     }
   };
 
+  // Motion mode belongs to an image of the open thread; switching threads leaves it.
+  useEffect(() => { setMotionSource(null); }, [threadId]);
+  /** Shows the new video under its source image at once, then returns to image mode. */
+  const addVideo = (video: VideoSummary) => {
+    const entry = timeline.entries.find((item) => item.imageId === video.imageId);
+    if (entry) timeline.replace({ ...entry, videos: [...(entry.videos ?? []), video] });
+    setMotionSource(null);
+  };
   const fork = async (generationId: string) => {
     if (!threadId || forkingId) return;
     setForkingId(generationId);
@@ -335,7 +344,7 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
           ) : (
             <ThreadTimeline key={threadId ?? "new"} entries={timeline.entries} thread={timeline.thread}
               hasOlder={timeline.hasOlder} loadOlder={timeline.loadOlder} onFork={(id) => { void fork(id); }}
-              forkingId={forkingId} onMotion={setMotionImage} seedImage={timeline.seedImage} seedDeleted={timeline.seedDeleted}
+              forkingId={forkingId} onMotion={(imageId, sourcePrompt) => setMotionSource({ imageId, prompt: sourcePrompt })} seedImage={timeline.seedImage} seedDeleted={timeline.seedDeleted}
               empty={
                 <div className="chat-state">
                   <Icon name="wand" size={20} />
@@ -352,9 +361,12 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
             {notice && <p className="create-message" role="status"><Icon name="info" size={14} />{notice}</p>}
             {lockReason ? (
               <p className="chat-create__hint" role="status"><Icon name="history" size={14} />{lockReason}</p>
-            ) : continues && (
+            ) : continues && !motionSource && (
               <p className="chat-create__hint"><Icon name="wand" size={14} />Lần tạo tiếp theo sẽ sửa từ ảnh gần nhất.</p>
             )}
+            {motionSource ? (
+              <MotionComposer source={motionSource} onExit={() => setMotionSource(null)} onCreated={addVideo} />
+            ) : (
             <PromptEditor
               aspectRatio={aspectRatio} onAspectRatio={setAspectRatio}
               state={posting ? "submitting" : threadBusy ? "processing" : "idle"}
@@ -373,10 +385,10 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
               referenceRecovery={referenceRecovery}
               maxImages={maxImages}
             />
+            )}
           </div>
         </section>
       </div>
-      {motionImage && <MotionPreview imageId={motionImage} onClose={() => setMotionImage(null)} />}
     </DashboardLayout>
   );
 }
