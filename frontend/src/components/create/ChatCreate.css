@@ -140,3 +140,28 @@
   .chat-motion-composer__duration { flex: 1 1 100%; }
   .chat-motion-composer__duration input { flex: 1; width: auto; }
 }
+
+/* Thread list can be hidden on wide screens; narrow screens keep the drawer. */
+.chat-create__threads-toggle { display: inline-grid; background: transparent; }
+.chat-create__threads-toggle:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+.chat-create { transition: grid-template-columns var(--transition-normal); }
+.chat-create--threads-hidden { grid-template-columns: minmax(0, 1fr); }
+.chat-create--threads-hidden .chat-create__sidebar { display: none; }
+@media (max-width: 767px) {
+  .chat-create__threads-toggle { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .chat-create { transition: none; } }
+
+/* Forked threads nest under the thread they came from. */
+.chat-thread-node { list-style: none; min-width: 0; }
+.chat-thread__twisty { flex: 0 0 auto; min-width: 22px; min-height: 28px; padding: 2px; margin-left: 2px; background: transparent; color: var(--text-muted); }
+.chat-thread__twisty svg { transform: rotate(-90deg); transition: transform var(--transition-fast); }
+.chat-thread__twisty[aria-expanded="true"] svg { transform: none; }
+.chat-thread__twisty:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }
+.chat-thread__twisty-space { flex: 0 0 auto; width: 24px; }
+.chat-threads .chat-thread__children { margin: 2px 0 2px 13px; padding: 0; border-left: 1px solid var(--border-secondary); }
+/* From the fourth level on, keep the indent so titles stay readable. */
+.chat-threads .chat-thread__children--flat { margin-left: 0; }
+.chat-thread__children > .chat-thread-node { padding-left: 4px; }
+.chat-thread--child .chat-thread__link { font-size: 11.5px; }
+@media (prefers-reduced-motion: reduce) { .chat-thread__twisty svg { transition: none; } }
