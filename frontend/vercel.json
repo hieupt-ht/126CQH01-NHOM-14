@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://flux-studio-api.eastasia.cloudapp.azure.com/api/:path*"
+      "destination": "https://flux-studio-api.southeastasia.cloudapp.azure.com/api/:path*"
     },
     {
       "source": "/(.*)",
