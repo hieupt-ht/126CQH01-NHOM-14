@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, type UserProfile } from "../services/api";
 import { UI_PREVIEW } from "../services/uiPreview";
 import Brand from "../components/dashboard/Brand";
+import { usePersistentFlag } from "../hooks/usePersistentFlag";
 import Icon from "../components/ui/Icon";
 import ProfileAvatar from "../components/ui/ProfileAvatar";
 import ThemeToggle from "../components/ui/ThemeToggle";
@@ -22,7 +23,12 @@ type Props = {
 type SidebarProps = Pick<
   Props,
   "favoritesOnly" | "onFavorites" | "onCompose" | "activeItem"
-> & { onNavigate?: () => void };
+> & {
+  onNavigate?: () => void;
+  /** Desktop column only: the rail toggle. The mobile drawer always shows the full menu. */
+  collapsed?: boolean;
+  onToggleCollapsed?: () => void;
+};
 
 function SidebarContent({
   favoritesOnly,
@@ -30,34 +36,46 @@ function SidebarContent({
   onCompose,
   activeItem = "home",
   onNavigate,
+  collapsed = false,
+  onToggleCollapsed,
 }: SidebarProps) {
   return (
     <>
       <div className="studio-sidebar__brand">
         <Brand />
+        {onToggleCollapsed && (
+          <button type="button" className="studio-icon-button studio-sidebar__toggle"
+            aria-label={collapsed ? "Mở rộng menu" : "Thu gọn menu"} aria-expanded={!collapsed}
+            title={collapsed ? "Mở rộng menu" : "Thu gọn menu"} onClick={onToggleCollapsed}>
+            <Icon name="sidebar" size={18} />
+          </button>
+        )}
       </div>
       <div className="studio-sidebar__label">KHÔNG GIAN CỦA BẠN</div>
       <nav className="studio-nav" aria-label="Điều hướng chính">
         <a
           href="/app"
+          data-label="Tổng quan"
           className={`studio-nav__item ${activeItem === "home" ? "studio-nav__item--active" : ""}`}
           aria-current={activeItem === "home" ? "page" : undefined}
           onClick={onNavigate}
         >
           <Icon name="home" />
-          Tổng quan
+          <span className="studio-nav__label">Tổng quan</span>
         </a>
         <a
           href="/app/create"
+          data-label="Tạo ảnh"
           className={`studio-nav__item ${activeItem === "create" ? "studio-nav__item--active" : ""}`}
           aria-current={activeItem === "create" ? "page" : undefined}
           onClick={onNavigate}
         >
           <Icon name="sparkles" />
-          Tạo ảnh
+          <span className="studio-nav__label">Tạo ảnh</span>
         </a>
         <a
           href="/app/library"
+          data-label="Thư viện ảnh"
           className={`studio-nav__item ${activeItem === "library" ? "studio-nav__item--active" : ""}`}
           aria-current={activeItem === "library" ? "page" : undefined}
           onClick={() => {
@@ -66,20 +84,22 @@ function SidebarContent({
           }}
         >
           <Icon name="image" />
-          Thư viện ảnh
+          <span className="studio-nav__label">Thư viện ảnh</span>
         </a>
         <a
           href="/app/history"
+          data-label="Lịch sử"
           className={`studio-nav__item ${activeItem === "history" ? "studio-nav__item--active" : ""}`}
           aria-current={activeItem === "history" ? "page" : undefined}
           onClick={onNavigate}
         >
           <Icon name="history" />
-          Lịch sử
+          <span className="studio-nav__label">Lịch sử</span>
         </a>
         {activeItem === "home" && (
           <a
             href="#creations"
+            data-label="Yêu thích"
             className={`studio-nav__item ${favoritesOnly ? "studio-nav__item--selected" : ""}`}
             onClick={() => {
               onFavorites(true);
@@ -87,17 +107,18 @@ function SidebarContent({
             }}
           >
             <Icon name="heart" />
-            Yêu thích
+            <span className="studio-nav__label">Yêu thích</span>
           </a>
         )}
         <a
           href="/app/settings"
+          data-label="Cài đặt"
           className={`studio-nav__item ${activeItem === "settings" ? "studio-nav__item--active" : ""}`}
           aria-current={activeItem === "settings" ? "page" : undefined}
           onClick={onNavigate}
         >
           <Icon name="settings" />
-          Cài đặt
+          <span className="studio-nav__label">Cài đặt</span>
         </a>
       </nav>
       <div className="studio-sidebar__bottom">
@@ -189,6 +210,7 @@ export default function DashboardLayout({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [showSearch]);
+  const [navCollapsed, setNavCollapsed] = usePersistentFlag("flux.nav.collapsed", false);
   const sidebarProps = {
     favoritesOnly,
     onFavorites,
@@ -196,12 +218,13 @@ export default function DashboardLayout({
     activeItem,
   };
   return (
-    <div className="studio-shell" id="home">
+    <div className={`studio-shell ${navCollapsed ? "studio-shell--rail" : ""}`} id="home">
       <a className="skip-link" href="#main-content">
         Chuyển đến nội dung
       </a>
       <aside className="studio-sidebar">
-        <SidebarContent {...sidebarProps} />
+        <SidebarContent {...sidebarProps} collapsed={navCollapsed}
+          onToggleCollapsed={() => setNavCollapsed(!navCollapsed)} />
       </aside>
       <dialog
         className="studio-drawer"
