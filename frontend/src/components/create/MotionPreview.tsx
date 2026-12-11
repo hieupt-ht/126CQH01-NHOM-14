@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "../ui/Icon";
-import { api, ApiError } from "../../services/api";
+import { useMotionJob } from "../../hooks/useMotionJob";
+import { pollVideo, videoContentUrl } from "../../services/videos";
 import "../../pages/create/CreateImagePage.css";
 
 export default function MotionPreview({ imageId, onClose }: { imageId: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const cancellation = useRef(false);
-  const [motionPrompt, setMotionPrompt] = useState("");
   const motionInput = useRef<HTMLTextAreaElement>(null);
-  const [suggesting, setSuggesting] = useState(false);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [durationSeconds, setDurationSeconds] = useState(3.5);
+  const job = useMotionJob(imageId);
+  const { prompt: motionPrompt, setPrompt: setMotionPrompt, duration: durationSeconds, setDuration: setDurationSeconds, suggesting } = job;
+  const [polling, setPolling] = useState(false);
+  const aiBusy = job.submitting || polling;
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   useEffect(() => {
     if (!aiBusy) return;
@@ -18,49 +18,39 @@ export default function MotionPreview({ imageId, onClose }: { imageId: string; o
     const timer = window.setInterval(() => setElapsedSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
     return () => window.clearInterval(timer);
   }, [aiBusy]);
-  const [aiError, setAiError] = useState("");
   const [aiVideoUrl, setAiVideoUrl] = useState("");
   const [videoSaved, setVideoSaved] = useState(false);
+  const aiError = job.error;
+  const abort = useRef(new AbortController());
   useEffect(() => () => { if (aiVideoUrl) URL.revokeObjectURL(aiVideoUrl); }, [aiVideoUrl]);
   const suggestMotion = async () => {
-    if (suggesting || aiBusy) return;
-    setSuggesting(true); setAiError("");
-    const timeout = AbortSignal.timeout(50_000);
-    try {
-      const result = await api<{ suggestion: string }>(`/images/${encodeURIComponent(imageId)}/motion-suggestion`, { method: "POST", body: "{}", signal: timeout });
-      if (!cancellation.current) { setMotionPrompt(result.suggestion); requestAnimationFrame(() => motionInput.current?.focus()); }
-    } catch (reason) {
-      if (!cancellation.current) setAiError(timeout.aborted ? "Gợi ý đang mất quá nhiều thời gian. Bạn có thể tự nhập mô tả chuyển động hoặc thử lại sau." : reason instanceof Error ? reason.message : "Không lấy được gợi ý chuyển động.");
-    } finally { if (!cancellation.current) setSuggesting(false); }
+    if (await job.suggest()) requestAnimationFrame(() => motionInput.current?.focus());
   };
   const generateAi = async () => {
-    if (!motionPrompt.trim() || aiBusy) return;
-    setAiBusy(true); setAiError(""); setAiVideoUrl("");
+    setAiVideoUrl("");
+    const id = await job.submit();
+    if (!id) return;
+    setPolling(true);
     try {
-      const job = await api<{ id: string; status: string }>(`/images/${encodeURIComponent(imageId)}/video-experiment`, {
-        method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ prompt: motionPrompt.trim(), durationSeconds }),
-      });
-      for (let attempt = 0; attempt < 180 && !cancellation.current; attempt++) {
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        const state = await api<{ status: string; message?: string }>(`/video-experiment/${job.id}`);
-        if (state.status === "succeeded" || state.status === "temporary") {
-          const response = await fetch(`/api/v1/video-experiment/${job.id}/content`, { credentials: "include" });
-          if (!response.ok) throw new Error("Không tải được video. Hãy thử tải lại trước khi tạo video mới.");
-          const url = URL.createObjectURL(await response.blob());
-          if (cancellation.current) URL.revokeObjectURL(url); else { setAiVideoUrl(url); setVideoSaved(state.status === "succeeded"); if (state.status === "temporary") setAiError(state.message || "Ảnh động chỉ được lưu tạm, hãy tải về."); }
-          return;
-        }
-        if (state.status !== "processing") throw new Error(state.message || "Không tạo được video.");
-      }
-      if (!cancellation.current) throw new Error("Chưa nhận được kết quả từ Hugging Face. Kiểm tra trạng thái trước khi tạo lại vì yêu cầu có thể đã sử dụng quota.");
-    } catch (reason) { if (!cancellation.current) setAiError(reason instanceof ApiError && reason.code === "NETWORK_ERROR" ? "Mất kết nối khi gửi yêu cầu. Kiểm tra trạng thái trước khi tạo lại vì yêu cầu có thể đã sử dụng quota." : reason instanceof Error ? reason.message : "Không thể tạo video."); }
-    finally { if (!cancellation.current) setAiBusy(false); }
+      const state = await pollVideo(id, abort.current.signal);
+      if (abort.current.signal.aborted) return;
+      if (state.status === "succeeded" || state.status === "temporary") {
+        const response = await fetch(videoContentUrl(id), { credentials: "include", signal: abort.current.signal });
+        if (!response.ok) throw new Error("Không tải được video. Hãy thử tải lại trước khi tạo video mới.");
+        setAiVideoUrl(URL.createObjectURL(await response.blob()));
+        setVideoSaved(state.status === "succeeded");
+        if (state.status === "temporary") job.setError(state.message || "Ảnh động chỉ được lưu tạm, hãy tải về.");
+      } else job.setError(state.message || "Không tạo được video.");
+    } catch (reason) {
+      if (!abort.current.signal.aborted) job.setError(reason instanceof Error ? reason.message : "Không thể tạo video.");
+    } finally { if (!abort.current.signal.aborted) setPolling(false); }
   };
 
   useEffect(() => {
-    cancellation.current = false;
+    const controller = new AbortController();
+    abort.current = controller;
     dialog.current?.showModal();
-    return () => { cancellation.current = true; };
+    return () => controller.abort();
   }, []);
 
   return <dialog ref={dialog} className="motion-dialog" aria-labelledby="motion-title" onCancel={event => { event.preventDefault(); if (!aiBusy) onClose(); }}>
