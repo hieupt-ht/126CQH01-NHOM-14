@@ -28,8 +28,9 @@ export default function MotionResult({ video }: { video: VideoSummary }) {
     return () => window.clearInterval(timer);
   }, [processing, video.createdAt]);
 
-  const saved = state.status === "succeeded";
-  const url = saved ? video.contentUrl ?? videoContentUrl(video.id) : null;
+  // A `temporary` video failed to save but stays downloadable from the server for 30 minutes.
+  const temporary = state.status === "temporary";
+  const url = state.status === "succeeded" ? video.contentUrl ?? videoContentUrl(video.id) : temporary ? videoContentUrl(video.id) : null;
   const label = `Ảnh động ${secondsFormat.format(video.durationSeconds)} giây`;
   return (
     <figure className={`chat-motion chat-motion--${state.status}`}>
@@ -49,6 +50,8 @@ export default function MotionResult({ video }: { video: VideoSummary }) {
           )}
         </div>
       )}
+      {temporary && <p className="chat-motion__warning" role="alert"><Icon name="info" size={14} />
+        {state.message ?? "Ảnh động chưa xác nhận lưu được. Hãy tải về trong 30 phút."}</p>}
       <figcaption className="chat-motion__caption">
         <span className="chat-motion__badge"><Icon name="sparkles" size={12} />{label}</span>
         <span className="chat-motion__prompt" title={video.prompt}>{video.prompt}</span>
