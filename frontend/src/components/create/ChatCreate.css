@@ -140,3 +140,14 @@
   .chat-motion-composer__duration { flex: 1 1 100%; }
   .chat-motion-composer__duration input { flex: 1; width: auto; }
 }
+
+/* Thread list can be hidden on wide screens; narrow screens keep the drawer. */
+.chat-create__threads-toggle { display: inline-grid; background: transparent; }
+.chat-create__threads-toggle:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+.chat-create { transition: grid-template-columns var(--transition-normal); }
+.chat-create--threads-hidden { grid-template-columns: minmax(0, 1fr); }
+.chat-create--threads-hidden .chat-create__sidebar { display: none; }
+@media (max-width: 767px) {
+  .chat-create__threads-toggle { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .chat-create { transition: none; } }
