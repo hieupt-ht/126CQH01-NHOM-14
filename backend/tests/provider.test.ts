@@ -68,10 +68,8 @@ test("generation disabled by default and config rejects insecure or incomplete s
   const base = { MONGODB_URI: "mongodb://127.0.0.1:27027/flux_config_test", JWT_SECRET: "test-only-secret-do-not-use-outside-tests-0123456789" };
   assert.equal(validateEnv(base).generationEnabled, false);
   assert.equal(validateEnv(base).promptTranslationEnabled, false);
-  assert.throws(
-    () => validateEnv({ ...base, NODE_ENV: "production", PROMPT_TRANSLATION_ENABLED: "true" }),
-    EnvironmentValidationError,
-  );
+  // Owner approved Vietnamese prompt translation for production on 11/12/2026.
+  assert.equal(validateEnv({ ...base, NODE_ENV: "production", PROMPT_TRANSLATION_ENABLED: "true" }).promptTranslationEnabled, true);
   assert.throws(
     () => validateEnv({ ...base, GENERATION_ENABLED: "true" }),
     EnvironmentValidationError,
