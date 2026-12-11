@@ -18,6 +18,7 @@ import { useResource } from "../../services/resources";
 import type { GenerationRecord, StatsRecord, UsageRecord } from "../../services/resources";
 import { forkThread, hideThread, renameThread } from "../../services/threads";
 import { useThreadList } from "../../hooks/useThreadList";
+import { usePersistentFlag } from "../../hooks/usePersistentFlag";
 import { isUnfinished, useThreadTimeline } from "../../hooks/useThreadTimeline";
 
 /** With a continuation image the server takes it as the first reference, leaving three slots. */
@@ -89,6 +90,7 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
   const [posting, setPosting] = useState(false);
   const [forkingId, setForkingId] = useState<string | null>(null);
   const [motionSource, setMotionSource] = useState<MotionSource | null>(null);
+  const [threadsHidden, setThreadsHidden] = usePersistentFlag("flux.threads.hidden", false);
   const [usageRefreshKey, setUsageRefreshKey] = useState(0);
   const usage = useResource<UsageRecord>("/usage/me", usageRefreshKey);
   const stats = useResource<StatsRecord>("/stats/me", usageRefreshKey);
@@ -303,8 +305,8 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
   return (
     <DashboardLayout search="" onSearch={() => undefined} favoritesOnly={false} onFavorites={() => undefined}
       onCompose={() => promptInput.current?.focus()} activeItem="create" showSearch={false}>
-      <div className="chat-create">
-        <aside className="chat-create__sidebar">
+      <div className={`chat-create ${threadsHidden ? "chat-create--threads-hidden" : ""}`}>
+        <aside id="chat-create-threads" className="chat-create__sidebar">
           <ThreadSidebar {...sidebarProps} idPrefix="thread-side" footer={sidebarFooter("thread-side")} />
         </aside>
         <dialog ref={drawer} className="chat-create__drawer" aria-label="Danh sách cuộc tạo ảnh"
@@ -323,6 +325,12 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
             <button ref={drawerButton} type="button" className="studio-icon-button chat-create__drawer-toggle"
               aria-label="Mở danh sách cuộc" onClick={() => drawer.current?.showModal()}>
               <Icon name="menu" size={18} />
+            </button>
+            <button type="button" className="studio-icon-button chat-create__threads-toggle"
+              aria-label={threadsHidden ? "Hiện danh sách cuộc" : "Ẩn danh sách cuộc"} aria-expanded={!threadsHidden}
+              aria-controls="chat-create-threads" title={threadsHidden ? "Hiện danh sách cuộc" : "Ẩn danh sách cuộc"}
+              onClick={() => setThreadsHidden(!threadsHidden)}>
+              <Icon name="sidebar" size={18} />
             </button>
             <h1 id="create-page-title" title={title}>{title}</h1>
             {UI_PREVIEW && <span className="create-demo-label"><Icon name="info" size={13} />Xem thử giao diện</span>}
