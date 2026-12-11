@@ -33,6 +33,8 @@ export type GenerationRecord = {
   /** Set when the server continued from the thread's latest image (not a user attachment). */
   continuedFromImageId: string | null;
   imageDeleted?: boolean;
+  /** Motion videos of this image (thread timeline only). */
+  videos?: import("./videos").VideoSummary[];
   startedAt: string | null;
   completedAt: string | null;
   model: string;
