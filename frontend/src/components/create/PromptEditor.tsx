@@ -1,3 +1,4 @@
+import { useAutoGrow } from "../../hooks/useAutoGrow";
 import { useEffect, useRef, useState, type ClipboardEvent, type RefObject } from "react";
 import { aspectOptions, styleOptions, type AspectRatio, type ImageStyle } from "../../domain/generationOptions";
 import StylePicker, { StyleArtwork } from "./StylePicker";
@@ -51,6 +52,7 @@ export default function PromptEditor({
   maxImages?: number;
 }) {
   const [picker, setPicker] = useState<"style" | "ratio" | null>(null);
+  useAutoGrow(inputRef, prompt);
   const composer = useRef<HTMLElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const styleTrigger = useRef<HTMLButtonElement>(null);

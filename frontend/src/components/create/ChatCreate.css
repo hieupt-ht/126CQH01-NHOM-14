@@ -11,7 +11,10 @@
 .chat-create__composer .create-card__heading p { display: none; }
 .chat-create__composer .create-card__heading h2 { font-size: 13px; }
 .chat-create__composer .create-card__icon { width: 26px; height: 26px; }
-.chat-create__composer .create-prompt textarea { max-height: 30dvh; }
+/* The prompt grows with its text (useAutoGrow) up to this height, then scrolls. */
+.chat-create__composer .create-prompt textarea { min-height: 52px; max-height: min(30dvh, 260px); resize: none; line-height: 1.6; scrollbar-width: thin; scrollbar-color: var(--border-primary) transparent; }
+/* The input box already shows focus (border + glow); a second inner ring looked doubled. */
+.chat-create__composer .create-prompt .create-prompt__input textarea:focus-visible { outline: none; }
 .chat-create__composer > .create-message { margin: 0 0 8px; }
 .chat-create__hint { display: flex; align-items: flex-start; gap: 7px; margin: 0 0 8px; color: var(--text-secondary); font-size: 11px; line-height: 1.6; }
 .chat-create__hint svg { flex: 0 0 auto; margin-top: 2px; color: var(--accent-cyan); }

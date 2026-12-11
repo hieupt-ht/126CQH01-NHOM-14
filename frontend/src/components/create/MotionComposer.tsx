@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import Icon from "../ui/Icon";
 import { MAX_MOTION_PROMPT, useMotionJob } from "../../hooks/useMotionJob";
+import { useAutoGrow } from "../../hooks/useAutoGrow";
 import type { VideoSummary } from "../../services/videos";
 
 export type MotionSource = { imageId: string; prompt: string };
@@ -18,6 +19,7 @@ export default function MotionComposer({ source, onExit, onCreated }: {
 }) {
   const job = useMotionJob(source.imageId);
   const input = useRef<HTMLTextAreaElement>(null);
+  useAutoGrow(input, job.prompt);
   const busy = job.submitting || job.suggesting;
   useEffect(() => { input.current?.focus(); }, [source.imageId]);
 
