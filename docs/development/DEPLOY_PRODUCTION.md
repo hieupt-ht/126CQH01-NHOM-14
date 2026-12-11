@@ -1,5 +1,9 @@
 # Deploy production: Vercel + Azure VM + MongoDB Atlas
 
+> **11/12/2026:** VM backend chuyển từ Azure East Asia (Hong Kong) sang **Southeast Asia (Singapore)**,
+> vì Gemini API từ chối yêu cầu từ Hong Kong (`400 User location is not supported`), làm hỏng nút gợi ý ảnh động.
+> Khi chọn vùng VM, chọn vùng Gemini API hỗ trợ.
+
 Cập nhật 10/12/2026. Hướng dẫn này là **PROPOSAL** chưa nghiệm thu live. Chưa có lần deploy thật nào chạy theo tài liệu này; làm xong phần [Kiểm tra sau deploy](#8-kiểm-tra-sau-deploy) mới coi là chạy được.
 
 Việc dùng MongoDB Atlas thay cho "MongoDB local replica set" trong `AGENTS.md` là **OPEN QUESTION**, cần nhóm chốt trước khi coi đây là phương án chính thức.
@@ -88,7 +92,7 @@ Lệnh chỉ tạo index còn thiếu, không xóa index nào.
 
 ## 6. Vercel
 
-1. `frontend/vercel.json` đang trỏ `/api/*` tới `flux-studio-api.eastasia.cloudapp.azure.com` (DNS name label của VM hiện tại). Đổi VM hoặc label thì sửa dòng này và `API_DOMAIN` cho khớp, commit qua PR như bình thường.
+1. `frontend/vercel.json` đang trỏ `/api/*` tới `flux-studio-api.southeastasia.cloudapp.azure.com` (DNS name label của VM hiện tại). Đổi VM hoặc label thì sửa dòng này và `API_DOMAIN` cho khớp, commit qua PR như bình thường.
 2. Vercel → *Add New Project* → import repo → **Root Directory = `frontend`**. Framework Vite, build `npm run build`, output `dist` (đã khai báo trong `vercel.json`).
 3. Sau lần deploy đầu, lấy domain production (ví dụ `https://flux-studio.vercel.app`), điền vào `FRONTEND_ORIGIN` trên VM rồi chạy lại lệnh `up -d` ở bước 4.
 
