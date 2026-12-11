@@ -8,6 +8,7 @@ import { parseInput } from "../auth/auth.js";
 import { findContinuationImage } from "../generations/continuation.js";
 import { cursorFor, jobDto, objectId, pageQuery } from "../product/http-helpers.js";
 import { forkTitle } from "./title.js";
+import type { VideoExperiment } from "../video/video.js";
 
 const notFound = () => new AppError(404, "NOT_FOUND", "Không tìm thấy cuộc tạo ảnh.");
 
@@ -34,7 +35,10 @@ export function threadDto(thread: ThreadDocument, extras: { coverImageId: string
  * session owner and to visible (not hidden) threads. Never touches `activeGenerationId`: the
  * worker's release owns the thread lock and the per-user active counter.
  */
-export function createThreadRouter(owner: (response: Response) => Types.ObjectId): Router {
+export function createThreadRouter(
+  owner: (response: Response) => Types.ObjectId,
+  videos?: Pick<VideoExperiment, "listForImages">,
+): Router {
   const router = Router();
 
   async function visibleThread(id: unknown, response: Response) {
@@ -97,12 +101,15 @@ export function createThreadRouter(owner: (response: Response) => Types.ObjectId
       ).map((image) => String(image._id)),
     );
     const visible = new Set([String(thread._id)]);
+    // Motion videos hang off their source image; without the video feature every list is empty.
+    const videosByImage = videos ? await videos.listForImages(String(userId), [...available]) : new Map();
     response.json({
       success: true,
       data: {
         items: page.map((job) => ({
           ...jobDto(job, visible),
           imageDeleted: Boolean(job.imageId && !available.has(String(job.imageId))),
+          videos: job.imageId ? videosByImage.get(String(job.imageId)) ?? [] : [],
         })),
         nextCursor: cursorFor(jobs, limit),
       },

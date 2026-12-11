@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { GoogleGenAI } from "@google/genai";
-import { requestMotionSuggestion, requestVideo, safeVideoError, validateWanVideoUrl, requestWanVideo } from "../src/modules/video/video.js";
+import { groupVideosByImage, requestMotionSuggestion, requestVideo, safeVideoError, validateWanVideoUrl, requestWanVideo } from "../src/modules/video/video.js";
 
 test("video errors explain permission and quota without exposing provider details", () => {
   assert.match(safeVideoError({ status: 403, message: "secret" }), /quyền truy cập/);
@@ -74,4 +74,21 @@ test("Wan adapter sends image and prompt once and validates video", async () => 
     close: () => { closed = true; },
   }), async () => new Response(expected), 5);
   assert.deepEqual(result, expected); assert.equal(calls, 1); assert.equal(closed, true);
+});
+
+test("videos are grouped per source image, oldest first, with content only for saved videos", () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 11, 8, minute));
+  const id = (n: number) => String(n).repeat(64).slice(0, 64);
+  const grouped = groupVideosByImage([
+    { _id: id(2), imageId: "img-a", status: "processing", prompt: "b", durationSeconds: 2, bytes: undefined, createdAt: at(5) },
+    { _id: id(1), imageId: "img-a", status: "succeeded", prompt: "a", durationSeconds: 3.5, bytes: 1200, createdAt: at(1) },
+    { _id: id(3), imageId: "img-b", status: "succeeded", prompt: "c", durationSeconds: 1, bytes: 0, createdAt: at(2) },
+  ]);
+  assert.deepEqual([...grouped.keys()].sort(), ["img-a", "img-b"]);
+  const a = grouped.get("img-a")!;
+  assert.deepEqual(a.map(video => video.id), [id(1), id(2)]);
+  assert.equal(a[0].contentUrl, `/api/v1/video-experiment/${id(1)}/content`);
+  assert.equal(a[1].contentUrl, null);
+  assert.equal(a[1].status, "processing");
+  assert.equal(grouped.get("img-b")![0].contentUrl, null, "a record without stored bytes has no content");
 });

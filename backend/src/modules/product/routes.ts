@@ -65,7 +65,7 @@ export function createProductRouter(
       : requireCsrf(request, response, next),
   );
   const owner = (response: Response) => principal(response).user._id;
-  router.use("/threads", createThreadRouter(owner));
+  router.use("/threads", createThreadRouter(owner, dependencies.video));
   const avatarAttempts = new Map<string, { count: number; resetAt: number }>();
   router.put("/users/me/avatar", raw({ type: ["image/png", "image/jpeg", "image/webp"], limit: MAX_AVATAR_BYTES, inflate: false }), async (request, response) => {
     if (!dependencies.avatars) throw new AppError(503, "STORAGE_NOT_CONFIGURED", "Chưa cấu hình kho ảnh đại diện.");

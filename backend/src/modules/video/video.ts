@@ -94,6 +94,24 @@ export async function requestWanVideo(token: string, bytes: Buffer, mime: string
     throw new WanError(stage, category);
   } finally { client?.close(); }
 }
+export type VideoSummary = { id: string; imageId: string; status: string; prompt: string; durationSeconds: number; createdAt: Date; contentUrl: string | null };
+type VideoRecord = { _id: string; imageId?: string | null; status: string; prompt?: string | null; durationSeconds?: number | null; bytes?: number | null; createdAt: Date };
+/** Groups receipts by source image, oldest first; only saved videos expose a content URL. */
+export function groupVideosByImage(records: VideoRecord[]): Map<string, VideoSummary[]> {
+  const grouped = new Map<string, VideoSummary[]>();
+  const sorted = [...records].sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime());
+  for (const record of sorted) {
+    if (!record.imageId) continue;
+    const list = grouped.get(record.imageId) ?? [];
+    list.push({
+      id: record._id, imageId: record.imageId, status: record.status, prompt: record.prompt ?? "",
+      durationSeconds: record.durationSeconds ?? 0, createdAt: record.createdAt,
+      contentUrl: record.status === "succeeded" && (record.bytes ?? 0) > 0 ? `/api/v1/video-experiment/${record._id}/content` : null,
+    });
+    grouped.set(record.imageId, list);
+  }
+  return grouped;
+}
 export class VideoExperiment {
   private results = new Map<string, Result>();
   private active = false;
@@ -188,6 +206,16 @@ export class VideoExperiment {
     if (item?.bytes) return item.bytes;
     if (!this.videoStorage) throw new AppError(503, "VIDEO_STORAGE_UNAVAILABLE", "Kho ảnh động chưa được cấu hình.");
     return this.videoStorage.read(id);
+  }
+  /** Every video of the given images that belongs to the user, with in-memory state applied. */
+  async listForImages(userId: string, imageIds: string[]): Promise<Map<string, VideoSummary[]>> {
+    if (!imageIds.length) return new Map();
+    const records = await Receipt.find({ userId, imageId: { $in: imageIds } }).sort({ createdAt: 1 }).limit(200).lean<VideoRecord[]>();
+    return groupVideosByImage(records.map(record => {
+      const current = this.state(record._id, record.status, Boolean(record.bytes));
+      // `temporary` bytes live only in memory; to the timeline it is an unconfirmed save.
+      return { ...record, status: current.status === "temporary" ? "needs_review" : current.status };
+    }));
   }
   async list(userId: string, imageId: string) {
     const records = await Receipt.find({ userId, imageId, status: "succeeded", bytes: { $gt: 0 } }).sort({ createdAt: -1 }).limit(50).lean();

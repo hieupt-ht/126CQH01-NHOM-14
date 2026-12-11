@@ -64,7 +64,7 @@
 .chat-entry__tag { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-cyan); font-size: 10px; }
 .chat-entry__result { display: grid; gap: 8px; width: min(100%, 440px); min-width: 0; }
 .chat-entry__result > a { display: block; border-radius: var(--radius-lg); }
-.chat-entry__image { display: block; width: 100%; height: auto; max-height: 440px; border: 1px solid var(--border-secondary); border-radius: var(--radius-lg); background: var(--artwork-surface); object-fit: contain; }
+.chat-entry__image { display: block; width: 100%; height: auto; max-height: min(440px, 55dvh); border: 1px solid var(--border-secondary); border-radius: var(--radius-lg); background: var(--artwork-surface); object-fit: contain; }
 .chat-entry__placeholder { display: grid; place-items: center; align-content: center; gap: 6px; min-height: 170px; padding: 18px; border: 1px dashed var(--border-primary); border-radius: var(--radius-lg); background: var(--surface-input); color: var(--text-secondary); font-size: 11px; line-height: 1.6; text-align: center; }
 .chat-entry__placeholder strong { color: var(--text-primary); font-size: 13px; }
 .chat-entry__result--failed .chat-entry__placeholder svg { color: var(--danger); }
@@ -103,3 +103,40 @@
   .chat-entry__prompt { max-width: 88%; }
 }
 .chat-hide-dialog { margin: auto; }
+
+/* Compact composer: the timeline gets the height. The heading stays for screen readers. */
+.chat-create__composer .create-card__heading { justify-content: flex-end; margin-bottom: 4px; }
+.chat-create__composer .create-card__heading > div { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.chat-create__composer .create-prompt { position: relative; }
+.chat-create__composer .create-prompt__note { overflow: hidden; margin-top: 6px; text-overflow: ellipsis; white-space: nowrap; }
+.chat-create__composer .create-prompt__note svg { margin-top: 0; }
+
+/* Motion videos under their source image. */
+.chat-motion { display: grid; gap: 6px; margin: 4px 0 0; padding-top: 10px; border-top: 1px dashed var(--border-subtle); }
+.chat-motion__video { display: block; width: 100%; max-height: min(440px, 55dvh); border: 1px solid var(--border-secondary); border-radius: var(--radius-lg); background: var(--artwork-surface); }
+.chat-motion__placeholder { display: grid; place-items: center; align-content: center; gap: 6px; min-height: 120px; padding: 16px; border: 1px dashed var(--border-primary); border-radius: var(--radius-lg); background: var(--surface-input); color: var(--text-secondary); font-size: 11px; line-height: 1.6; text-align: center; }
+.chat-motion__placeholder strong { color: var(--text-primary); font-size: 13px; }
+.chat-motion--failed .chat-motion__placeholder svg { color: var(--danger); }
+.chat-motion--needs_review .chat-motion__placeholder svg { color: var(--warning); }
+.chat-motion__caption { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; color: var(--text-muted); font-size: 10px; }
+.chat-motion__badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border: 1px solid var(--border-secondary); border-radius: var(--radius-full); color: var(--accent-cyan); }
+.chat-motion__prompt { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-motion__warning { display: flex; gap: 6px; margin: 0; color: var(--warning); font-size: 11px; line-height: 1.6; }
+.chat-motion__warning svg { flex: 0 0 auto; margin-top: 2px; }
+.chat-motion__download { min-height: 30px; padding: 5px 10px; font-size: 11px; gap: 6px; }
+
+/* Composer in motion mode. */
+.chat-motion-composer { border-color: var(--accent-primary); }
+.chat-motion-composer__chip { display: flex; align-items: center; gap: 10px; min-width: 0; margin-bottom: 8px; padding: 6px 6px 6px 6px; border: 1px solid var(--border-secondary); border-radius: var(--radius-md); background: var(--surface-secondary); }
+.chat-motion-composer__chip img { flex: 0 0 auto; width: 40px; height: 40px; border-radius: var(--radius-sm); object-fit: cover; background: var(--artwork-surface); }
+.chat-motion-composer__chip > span { display: grid; flex: 1; gap: 2px; min-width: 0; font-size: 11px; }
+.chat-motion-composer__chip strong { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-cyan); font-size: 11px; }
+.chat-motion-composer__chip > span > span { overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.chat-motion-composer__duration { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-secondary); font-size: 11px; }
+.chat-motion-composer__duration strong { color: var(--text-primary); font-weight: 600; }
+.chat-motion-composer__duration input { width: 120px; accent-color: var(--accent-primary); }
+.chat-motion-composer__duration input:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 3px; }
+@media (max-width: 767px) {
+  .chat-motion-composer__duration { flex: 1 1 100%; }
+  .chat-motion-composer__duration input { flex: 1; width: auto; }
+}
