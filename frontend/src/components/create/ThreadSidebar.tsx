@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Icon from "../ui/Icon";
 import { trapDialogFocus } from "../ui/dialogFocus";
 import "../library/ImageActionDialog.css";
 import type { ThreadRecord } from "../../services/threads";
+import { usePersistentSet } from "../../hooks/usePersistentFlag";
+import { ancestorIds, buildThreadTree, type ThreadNode } from "./threadTree";
 
 const MAX_TITLE_LENGTH = 120;
 const DAY_MS = 86_400_000;
@@ -73,6 +75,13 @@ export default function ThreadSidebar({
   threads, activeId, onNew, onRename, onHide, loadMore, hasMore, loading, error = "", idPrefix = "thread", footer,
 }: Props) {
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [closed, setClosed] = usePersistentSet("flux.threads.collapsed");
+  const treeRoots = useMemo(() => buildThreadTree(threads), [threads]);
+  // Opening a forked thread expands the groups above it once; the user can still close them later.
+  const ancestorKey = ancestorIds(treeRoots, activeId).join(",");
+  useEffect(() => {
+    for (const id of ancestorKey ? ancestorKey.split(",") : []) setClosed(id, false);
+  }, [ancestorKey, setClosed]);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [hiding, setHiding] = useState<ThreadRecord | null>(null);
   const [hideBusy, setHideBusy] = useState(false);
@@ -143,27 +152,27 @@ export default function ThreadSidebar({
     }
   };
 
+  // Forks sit under the thread they came from; a tree files under the day of its newest activity.
+  const roots = treeRoots;
   const grouped = GROUPS.map((label) => ({
-    label, items: threads.filter((thread) => groupOf(thread.lastActivityAt, today) === label),
+    label, items: roots.filter((node) => groupOf(new Date(node.latest).toISOString(), today) === label),
   })).filter((group) => group.items.length);
 
-  return (
-    <nav className="chat-threads" aria-label="Các cuộc tạo ảnh">
-      <div className="chat-threads__top">
-        <button type="button" className="studio-button studio-button--primary chat-threads__new" onClick={onNew}>
-          <Icon name="sparkles" size={16} />Cuộc mới
-        </button>
-      </div>
-      {error && <p className="chat-thread__error" role="alert">{error}</p>}
-      {!loading && !error && threads.length === 0 && (
-        <p className="chat-threads__empty">Chưa có cuộc nào. Gửi mô tả đầu tiên để bắt đầu.</p>
-      )}
-      {grouped.map((group) => (
-        <section key={group.label} className="chat-threads__group" aria-labelledby={`${idPrefix}-group-${GROUPS.indexOf(group.label)}`}>
-          <h2 id={`${idPrefix}-group-${GROUPS.indexOf(group.label)}`}>{group.label}</h2>
-          <ul>
-            {group.items.map((thread) => (
-              <li key={thread.id} className={`chat-thread ${thread.id === activeId ? "chat-thread--active" : ""}`}>
+  const renderNode = (node: ThreadNode, depth: number): ReactNode => {
+    const thread = node.thread;
+    const hasChildren = node.children.length > 0;
+    const open = hasChildren && !closed.has(thread.id);
+    return (
+      <li key={thread.id} className="chat-thread-node">
+        <div className={`chat-thread ${thread.id === activeId ? "chat-thread--active" : ""} ${depth > 0 ? "chat-thread--child" : ""}`}>
+        {hasChildren ? (
+          <button type="button" className="studio-icon-button chat-thread__twisty" aria-expanded={open}
+            aria-controls={`${idPrefix}-children-${thread.id}`}
+            aria-label={`${open ? "Thu gọn" : "Mở"} ${node.children.length} cuộc tách từ ${thread.title}`}
+            onClick={() => setClosed(thread.id, open)}>
+            <Icon name="chevron" size={14} />
+          </button>
+        ) : <span className="chat-thread__twisty-space" aria-hidden="true" />}
                 {renaming === thread.id ? (
                   <RenameField thread={thread}
                     onSave={async (title) => { await onRename(thread.id, title); setRenaming(null); focusTrigger(thread.id); }}
@@ -198,8 +207,31 @@ export default function ThreadSidebar({
                     )}
                   </>
                 )}
-              </li>
-            ))}
+              </div>
+        {hasChildren && open && (
+          <ul id={`${idPrefix}-children-${thread.id}`} className={`chat-thread__children ${depth >= 3 ? "chat-thread__children--flat" : ""}`} aria-label={`Cuộc tách từ ${thread.title}`}>
+            {node.children.map((child) => renderNode(child, depth + 1))}
+          </ul>
+        )}
+      </li>);
+  };
+
+  return (
+    <nav className="chat-threads" aria-label="Các cuộc tạo ảnh">
+      <div className="chat-threads__top">
+        <button type="button" className="studio-button studio-button--primary chat-threads__new" onClick={onNew}>
+          <Icon name="sparkles" size={16} />Cuộc mới
+        </button>
+      </div>
+      {error && <p className="chat-thread__error" role="alert">{error}</p>}
+      {!loading && !error && threads.length === 0 && (
+        <p className="chat-threads__empty">Chưa có cuộc nào. Gửi mô tả đầu tiên để bắt đầu.</p>
+      )}
+      {grouped.map((group) => (
+        <section key={group.label} className="chat-threads__group" aria-labelledby={`${idPrefix}-group-${GROUPS.indexOf(group.label)}`}>
+          <h2 id={`${idPrefix}-group-${GROUPS.indexOf(group.label)}`}>{group.label}</h2>
+          <ul>
+            {group.items.map((node) => renderNode(node, 0))}
           </ul>
         </section>
       ))}
