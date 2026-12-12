@@ -15,3 +15,4 @@
 .ar-page { display: flex; flex-direction: column; gap: 12px; min-height: 100dvh; padding: 16px; background: var(--bg-primary); color: var(--text-primary); }
 .ar-page h1 { margin: 0; font-size: 20px; }
 .ar-page .model-viewer { flex: 1; height: auto; min-height: 60dvh; }
+.model-notice { flex-basis: 100%; margin: 4px 0 0; color: var(--accent-cyan); font-size: 13px; line-height: 1.5; }

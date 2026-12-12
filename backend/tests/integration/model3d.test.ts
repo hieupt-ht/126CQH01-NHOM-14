@@ -75,6 +75,8 @@ test("3D model: owner scoped generation, file and AR share link", { timeout: 240
     assert.equal((await settle()).status, "succeeded");
     await call(owner, "", "POST", {});
     assert.equal(calls, 1, "a finished model is not generated again without regenerate");
+    const detail = await (await fetch(base + "/images/" + image._id, { headers: owner.headers })).json() as { data: { model3d: string } };
+    assert.equal(detail.data.model3d, "succeeded");
 
     const file = await call(owner, "/file");
     assert.equal(file.headers.get("content-type"), "model/gltf-binary");

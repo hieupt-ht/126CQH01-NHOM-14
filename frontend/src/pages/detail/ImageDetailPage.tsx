@@ -7,7 +7,7 @@ import PrivateImage from "../../components/library/PrivateImage";
 import ImageActionDialog, { type ImageAction } from "../../components/library/ImageActionDialog";
 import MotionPreview from "../../components/create/MotionPreview";
 import Icon from "../../components/ui/Icon";
-import ModelDialog from "../../components/model3d/ModelDialog";
+import ModelButton from "../../components/model3d/ModelButton";
 import { trapDialogFocus } from "../../components/ui/dialogFocus";
 import "./ImageDetailPage.css";
 
@@ -16,7 +16,6 @@ export default function ImageDetailPage({ imageId }: { imageId: string }) {
   const videos = useResource<{ items: { id: string; prompt: string; durationSeconds: number; createdAt: string; contentUrl: string }[] }>("/images/" + encodeURIComponent(imageId) + "/videos");
   const [action, setAction] = useState<ImageAction | null>(null);
   const [showMotion, setShowMotion] = useState(false);
-  const [showModel, setShowModel] = useState(false);
   const [message, setMessage] = useState("");
   const lightbox = useRef<HTMLDialogElement>(null);
   const backHref = imageBackHref(window.location.search);
@@ -59,7 +58,7 @@ export default function ImageDetailPage({ imageId }: { imageId: string }) {
           <div className="detail-actions">
             <a className="studio-button studio-button--primary" href={image.downloadUrl}>Tải ảnh</a>
             <button className="studio-button studio-button--subtle" type="button" onClick={() => setShowMotion(true)}>Tạo ảnh động</button>
-            <button className="studio-button studio-button--subtle" type="button" onClick={() => setShowModel(true)}>Tạo 3D</button>
+            <ModelButton key={image.id} imageId={image.id} initial={image.model3d} />
             <div className="detail-actions__secondary">
             <a className="studio-button studio-button--subtle" href={"/app/history?job=" + encodeURIComponent(image.generationId)}>Xem lần tạo ảnh</a>
             <button className="studio-button studio-button--subtle" onClick={async () => {
@@ -75,7 +74,6 @@ export default function ImageDetailPage({ imageId }: { imageId: string }) {
       </div>}
       {message && <p className="detail-toast" role="status">{message}</p>}
     </div>
-    {showModel && image && <ModelDialog imageId={image.id} onClose={() => setShowModel(false)} />}
     {showMotion && image && <MotionPreview imageId={image.id} onClose={() => { setShowMotion(false); videos.reload(); }} />}
     {action && image && <ImageActionDialog image={image} action={action} onClose={() => setAction(null)}
       onSave={async (title) => {
