@@ -81,6 +81,45 @@ test("summer accents follow the fruit subject without imposing a landscape", () 
   }
 });
 
+test("Tet accents preserve wide framing and explicit family portraits without imposing an entrance scene", () => {
+  for (const scene of [
+    "A wide view of one small house beside a footpath. The entire house and footpath are visible. One pot of yellow apricot blossoms beside the door, without people.",
+    "A family of three posing for a portrait in front of the house porch during Tet.",
+  ]) {
+    const submitted = applyImageStyle(scene, "tet");
+    assert.ok(submitted.startsWith(scene + "\n\n"));
+    const direction = submitted.slice(scene.length);
+    assert.match(direction, /Requested decorations stay secondary in scale/);
+    assert.match(direction, /Preserve the described subjects, their count, actions and camera framing/);
+    assert.match(direction, /Include people only when explicitly requested/);
+    assert.doesNotMatch(direction, /porch|entrance|door|rice cakes|apricot|peach/);
+    assert.equal(applyImageStyle(submitted, "tet"), submitted);
+  }
+});
+
+test("explicit wide complete-subject framing keeps secondary objects at the same viewing distance", () => {
+  for (const scene of [
+    "A wide view of a boat beside a jetty. The entire boat and jetty are visible. A small flag is attached to the mast.",
+    "A distant wide establishing shot of a bicycle beside a fence. The whole bicycle is within the frame. Flowers beside the fence.",
+  ]) for (const style of IMAGE_STYLES) {
+    const submitted = applyImageStyle(scene, style);
+    assert.ok(submitted.includes(scene));
+    assert.match(submitted, /complete main subject.*clear margins on every side/);
+    assert.match(submitted, /Secondary details stay within this same wide view/);
+    assert.equal((submitted.match(/Full-subject framing:/g) ?? []).length, 1);
+    assert.equal(applyImageStyle(submitted, style), submitted);
+  }
+  for (const scene of [
+    "A close-up of a key. The entire key is visible.",
+    "Not a wide view of a boat. The entire boat is visible.",
+    "A wide view of a boat. The entire boat is not visible behind the jetty.",
+    "A wide shot of a tiny key in macro close-up. The entire key is visible.",
+    'A sign reads "A wide view of a boat. The entire boat is visible."',
+    "A family of three posing for a portrait during Tet.",
+    "Santa Claus riding a reindeer in the sky. wide view.",
+  ]) assert.doesNotMatch(applyImageStyle(scene, "tet"), /Full-subject framing:/);
+});
+
 test("oil replaces the reported medium directive while preserving subjects and quoted lettering", () => {
   const scene = 'Black hair girl between glowing butterflies pink and purple, anime portraits, virtual lighting and nighttime background. A sign reads "anime".';
   const paintedScene = scene.replace(", anime portraits,", ", oil-painted portraits,");

@@ -8,6 +8,14 @@ import { AppError } from "../src/errors/app-error.js";
 const source = "tạo giúp tôi một cậu bé đang cưỡi trên con trâu Việt Nam và thổi sáo trên 1 cánh đồng lúa chín";
 const tokens = (text: string) => text.match(/FLUXTERM[A-F0-9]{8}X\d+END/g) ?? [];
 
+test("released gift boxes describe free fall while an explicit rope qualification remains lowering", () => {
+  const released = protectPromptTerms("Ông thả các hộp quà xuống thung lũng.");
+  assert.match(released.restore(released.text), /released gift boxes from his hands; the separate gift boxes are falling freely downward through open air/);
+  const tethered = protectPromptTerms("Ông thả các hộp quà xuống bằng dây.");
+  assert.equal(tokens(tethered.text).length, 1);
+  assert.equal(tethered.restore(tethered.text), "he is lowering the gift boxes on ropes.");
+});
+
 test("observed Tet translation restores framing and flower location; injected missing codes fail closed with exact indexes", async () => {
   const fixture = JSON.parse(await readFile(new URL("./fixtures/tet-translation-observed.json", import.meta.url), "utf8"));
   for (const missing of [null, 0, 3, 4] as const) {
@@ -25,7 +33,13 @@ test("observed Tet translation restores framing and flower location; injected mi
       if (missing !== null) output = output.replace(parts[missing], "");
       return new Response(JSON.stringify({ result: { translated_text: output } }));
     });
-    if (missing === null) assert.equal(await translator.translateVietnameseToEnglish(fixture.original), fixture.restored);
+    // Replay the recorded token order unchanged; current glossary wording is
+    // deliberately more explicit than the historical restored snapshot.
+    const expected = fixture.restored.replace("a wide view", "a distant wide establishing shot")
+      .replace("the entire house and footpath are visible", "the entire house and footpath are visible inside the frame, with space around the full outline of the house")
+      .replace("an empty courtyard without people", "a yard without people")
+      .replace("one pot of yellow apricot blossoms beside the door", "one potted yellow-flowering apricot plant beside the door");
+    if (missing === null) assert.equal(await translator.translateVietnameseToEnglish(fixture.original), expected);
     else await assert.rejects(translator.translateVietnameseToEnglish(fixture.original), error => {
       assert.ok(error instanceof PromptTermTranslationError);
       assert.equal(error.code, "PROMPT_TRANSLATION_INCOMPLETE");
@@ -48,11 +62,12 @@ test("live QA visual phrases protect color, material, count and framing without 
     ["nơ bạc", "silver ribbon bow"],
     ["chậu mai vàng", "a pot of yellow apricot blossoms"],
     ["một chậu mai vàng", "one pot of yellow apricot blossoms"],
-    ["một chậu mai vàng cạnh cửa", "one pot of yellow apricot blossoms beside the door"],
-    ["thấy toàn bộ ngôi nhà và lối đi", "the entire house and footpath are visible"],
+    ["một chậu mai vàng cạnh cửa", "one potted yellow-flowering apricot plant beside the door"],
+    ["thấy toàn bộ ngôi nhà và lối đi", "the entire house and footpath are visible inside the frame, with space around the full outline of the house"],
+    ["sân vắng người", "a yard without people"],
     ["gạc phân nhánh", "branching antlers"],
     ["góc nhìn rộng", "wide view"],
-    ["cưỡi trên lưng một con tuần lộc có gạc phân nhánh", "riding on the back of one reindeer with branching antlers"],
+    ["cưỡi trên lưng một con tuần lộc có gạc phân nhánh", "riding on the back of one reindeer whose head has branching antlers"],
     ["cưỡi trên lưng một con tuần lộc", "riding on the back of one reindeer"],
     ["hai quả táo", "two apples"],
     ["táo xanh ở bên trái khung hình", "the green apple on the left of the frame"],

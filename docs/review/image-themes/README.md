@@ -1,17 +1,31 @@
 # Review: seasonal and themed image styles
 
-**CONFIRMED — draft review at 10/12 live acceptance cases.** The project owner
-authorized publishing the feature branch for team review with cases **04 and 05
-still Chưa đạt**. This is not full image-quality acceptance or approval to merge.
+**CONFIRMED — 12/12 live acceptance cases now have passing evidence.**
+The owner authorized further local diagnosis of cases04/05 and publication once
+all12 cases passed. The latest accepted04 shows airborne Santa/reindeer with
+antlers on the animals and detached falling gifts without suspension strings.
+The latest accepted05 shows the main house within the frame, a visible footpath,
+a small pot of yellow apricot blossoms beside the door and no people.
 
-The two JPEGs here are the specifically requested output-only evidence from
-previous authorized FLUX runs. They contain no application UI, account details,
-local job/image IDs, signed delivery URLs, EXIF, IPTC or XMP metadata. They are
-review evidence, not style-picker previews or production user records. Other QA
-outputs, raw reports, logs, database exports and environment files remain local.
-No additional FLUX call was made to prepare this review.
+Nine authorized FLUX calls were used in this follow-up: eight acceptance runs
+(two for04, six for05) and one separately labelled no-preset diagnostic. Every
+acceptance run kept the original prompt, selected preset and `auto` aspect ratio,
+in a new conversation without reference images. The diagnostic does not replace
+an acceptance case. No more FLUX calls were made after both cases passed.
 
-## Ca 04 — Mùa xuân — Chưa đạt
+The ten earlier passing cases retain their evidence: their protected meaning
+units and preset output are unchanged. Case04 was rechecked after its glossary
+changes; later changes only matching05 do not alter04. The generic full-subject
+framing instruction does not match the other eleven acceptance cases.
+
+New output images, local IDs, full prompts/reports, logs and database exports
+remain local at the owner's request. **The two JPEGs below are the historical
+v9 failures from the initial draft review, not the new passing outputs.** They
+were published in the earlier explicitly authorized review and have not been
+replaced. They contain no application UI, account details or image metadata.
+The PR remains draft; no merge is authorized.
+
+## Historical ca04 — Mùa xuân — Chưa đạt on v9
 
 Original prompt:
 
@@ -32,7 +46,7 @@ Original prompt:
 
 ![Ca 04: gifts still attached by strings](case-04.jpeg)
 
-## Ca 05 — Tết Việt Nam — Chưa đạt
+## Historical ca05 — Tết Việt Nam — Chưa đạt on v9
 
 Original prompt:
 
@@ -59,8 +73,8 @@ Original prompt:
 | 01 | One berry / none | Đạt |
 | 02 | Turtle on rocks / none | Đạt |
 | 03 | Single strawberry close-up / spring | Đạt |
-| 04 | Santa, airborne reindeer and falling gifts / spring | **Chưa đạt** |
-| 05 | Entire house and path / Tet | **Chưa đạt** |
+| 04 | Santa, airborne reindeer and falling gifts / spring | Đạt — new original-case run |
+| 05 | Entire house and path / Tet | Đạt — new original-case run |
 | 06 | Red bicycle and snow / winter | Đạt |
 | 07 | Blue gift box with silver bow / Christmas | Đạt |
 | 08 | Black cat under a chair / summer | Đạt |
@@ -69,8 +83,15 @@ Original prompt:
 | 11 | Astronaut from behind and a ringed planet / space | Đạt |
 | 12 | Continue case 03, change background to light blue | Đạt |
 
-These are observations from earlier authorized live runs, not simulated-provider
-results. Production source and preset behavior have not changed since those runs.
-The latest two rechecks of 04/05 remain failures and do not replace them with a
-more detailed diagnostic prompt. Both limitations remain open for reviewer and
-project-owner decisions; do not merge based on the software test count alone.
+These are observations from authorized live images, not simulated-provider
+results. They establish the outcome of those samples, not a guarantee that every
+future model output will follow the same constraints. Job success alone is not
+counted as an image-quality pass.
+
+The final implementation clarifies released gifts and animal-relative antlers,
+potted-flower relationships, yard rather than enclosed courtyard, and complete
+wide-view framing. Tet decoration is shorter and secondary. A no-preset diagnostic
+also cropped the house, so the preset is not claimed as the sole cause. Regression
+tests cover missing translation codes, explicit lowering on ropes, family portraits,
+wide complete subjects versus close-ups/negations/quoted lettering, and reference
+provenance for new conversations and continuation.

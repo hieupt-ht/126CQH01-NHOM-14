@@ -135,7 +135,7 @@ test("frontend submission through HTTP, DB and FLUX adapter for eight themes plu
     };
     const markers = {
       winter: /snow.*cold/i, christmas: /decorated Christmas tree.*gifts/i,
-      tet: /(?=.*Vietnamese Tet)(?=.*banh chung)(?=.*lucky-money)/i, spring: /blooming flowers.*young green/i,
+      tet: /(?=.*Vietnamese Tet)(?=.*red-and-gold)(?=.*decorations stay secondary)/i, spring: /blooming flowers.*young green/i,
       summer: /warm sunlight.*vivid summer colors/i, autumn: /yellow, orange and red leaves/i,
       fairytale: /enchanted.*magical flowers/i, space: /Outer-space.*planet.*stars.*nebulae/i,
       watercolor: /watercolor/i, none: /A small house/,
@@ -175,7 +175,7 @@ test("frontend submission through HTTP, DB and FLUX adapter for eight themes plu
           assert.ok(stored!.submittedPrompt.startsWith(translatedScene + "\n\n"));
         } else assert.ok(stored!.submittedPrompt.endsWith(translatedScene));
         if (style === "tet") {
-          assert.match(stored!.submittedPrompt, /Include people only when the scene description explicitly requests them/);
+          assert.match(stored!.submittedPrompt, /Include people only when explicitly requested/);
           context.diagnostic("Tet final prompt (" + (scene === familyOriginal ? "family" : "house") + "): " + stored!.submittedPrompt);
         }
         if (scene === santaOriginal) {

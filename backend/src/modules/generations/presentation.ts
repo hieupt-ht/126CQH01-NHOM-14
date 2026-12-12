@@ -8,6 +8,17 @@ export type Presentation = { aspectRatio: typeof ASPECT_RATIOS[number]; style: t
 export const DEFAULT_PRESENTATION: Presentation = { aspectRatio: "auto", style: "none" };
 const OIL_PAINTING_DIRECTION = "Oil painting on textured canvas, heavy impasto oil paint with a tactile physical surface. Broad impasto brush strokes and raised palette-knife ridges sculpt the figures and background. Broken color, thick layered pigments, swirling directional strokes and coarse woven canvas grain. Paint relief catches the light. The entire scene is hand-painted, with distinct paint marks even in fine details. Preserve the subjects, actions, composition and requested lettering. Scene description: ";
 const OIL_PAINTING_FINISH = " Rendering medium: thick impasto oil painting with large visible brush marks, ridged pigment and tactile canvas texture across every subject and the entire background.";
+const FULL_SUBJECT_FRAMING = "Full-subject framing: a long shot from far enough away that the complete main subject and its surroundings fit within the image, with clear margins on every side. Secondary details stay within this same wide view.";
+
+function fullSubjectFraming(scene: string): string {
+  // Only explicit, affirmative framing instructions; quoted lettering and a
+  // close-up of a complete small object must not become a distant long shot.
+  const instructions = scene.replace(/"[^"\r\n]*"|“[^”\r\n]*”/gu, "");
+  const wide = /(?:^|[.!?]\s+)(?:a\s+)?(?:distant\s+)?wide (?:view|(?:establishing )?shot) of\b/iu.test(instructions);
+  const complete = /(?:^|[.!?]\s+)(?:the\s+)?(?:entire|whole) [^.!?\r\n]{1,180}\b(?:is|are)\s+(?:clearly\s+)?(?:visible|within the frame)\b/iu.test(instructions);
+  return wide && complete && !/\b(?:close[- ]up|macro)\b/iu.test(instructions) && !scene.includes(FULL_SUBJECT_FRAMING)
+    ? scene + "\n\n" + FULL_SUBJECT_FRAMING : scene;
+}
 
 // Only standalone rendering directives are replaced. Subject descriptions,
 // negated requests, and quoted lettering are not an instruction to change medium.
@@ -61,7 +72,7 @@ const directions: Record<Presentation["style"], string> = {
   comic: "Comic book illustration, with bold ink outlines, flat color blocks, halftone shading and expressive drawn forms. Apply this comic-book treatment to the entire scene, preserving the subjects, actions, composition and any requested lettering or dialogue. ",
   winter: "Winter setting: visible snow covering the ground and nearby surfaces, frosty details and crisp cold air with cool light. Keep every subject, action and spatial relationship in the scene description recognizable. Adapt the surroundings to winter while following the requested composition. Scene description: ",
   christmas: "Christmas setting: a clearly visible decorated Christmas tree with warm fairy lights and wrapped gifts near the main subject. Create a festive atmosphere. Keep the original subjects, actions and spatial relationships recognizable, and follow the requested composition. Scene description: ",
-  tet: "Vietnamese Tet seasonal decoration: the scene description above determines the main subjects, their number, actions, positions and camera framing. Keep those subjects sharply focused and visually dominant. Include people only when the scene description explicitly requests them, preserving their requested count and framing. For an exterior scene, use a small potted flowering yellow apricot or pink peach tree beside the porch, with a few small red lucky-money envelopes or square banh chung rice cakes wrapped in green leaves around the entrance. Keep these decorations secondary in scale and emphasis. For other scenes, adapt the festive accents to the requested setting. Preserve paths and surrounding space in wide views; follow close-up framing only when requested.",
+  tet: "Vietnamese Tet atmosphere, with restrained red-and-gold festive accents. Preserve the described subjects, their count, actions and camera framing. Requested decorations stay secondary in scale. Include people only when explicitly requested.",
   spring: "Spring atmosphere: add fresh spring colors and gentle clear daylight to the scene described above. Preserve its subjects, their number, actions, riding arrangement, location and camera framing. Keep airborne scenes in the open sky. Use subtle blooming flowers or fresh young green foliage only where compatible with the requested setting. Seasonal details remain secondary to the described scene.",
   summer: "Summer atmosphere: use warm sunlight and vivid summer colors on the subjects described above. Keep the requested subjects clearly visible as the main focus, preserving their count, actions, setting and camera framing. Add only subtle seasonal accents where they fit the requested scene.",
   autumn: "Autumn setting: clearly visible yellow, orange and red leaves on surrounding trees and scattered on the ground, with warm golden autumn light. Keep the original subjects, actions and spatial relationships recognizable, and follow the requested composition. Scene description: ",
@@ -70,7 +81,7 @@ const directions: Record<Presentation["style"], string> = {
 };
 export function applyImageStyle(prompt: string, style: Presentation["style"]): string {
   const direction = directions[style];
-  const scene = style === "oil-painting" ? oilMediumScene(prompt) : prompt;
+  const scene = fullSubjectFraming(style === "oil-painting" ? oilMediumScene(prompt) : prompt);
   // Setting accents follow the requested scene so the seasonal
   // instructions do not become the main subject. Other presets keep their order.
   const prefixed = style === "tet" || style === "spring" || style === "summer"

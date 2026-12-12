@@ -102,6 +102,24 @@ hoặc câu gốc, không thêm người/đổi số lượng, không retry AI h
 cách nối cụm thiếu vào cuối prompt. Mô phỏng replay phản hồi dịch quan sát mới
 và các ca cố tình bỏ mã được ghi nhãn riêng, không coi là phản hồi lịch sử đã mất.
 
+**CONFIRMED 12/12/2026 — `visual-terms-v13`:** theo đối chiếu ảnh được chủ dự án
+cho phép, giữ mệnh đề gạc gắn với đầu tuần lộc (`whose head has branching
+antlers`), diễn đạt trạng thái quà đã rời tay và đang rơi tự do. Cụm có chỉ rõ
+`bằng dây` vẫn là hạ quà bằng dây. Giữ nghĩa sân bằng `yard`, không thu hẹp
+thành sân kín `courtyard`; cây mai cạnh cửa được dịch là một cây mai vàng trong
+chậu (`one potted yellow-flowering apricot plant beside the door`). Bảo vệ rõ
+góc toàn cảnh và toàn bộ nhà/lối đi. Các cụm vẫn hữu hạn, không thay cả prompt.
+
+Preset Tết được rút gọn thành sắc thái Tết và trang trí đỏ/vàng phụ, giữ chủ thể,
+số lượng, hành động và camera, chỉ thêm người khi được yêu cầu. Không áp đặt
+cảnh hiên/cửa hoặc danh sách đạo cụ lên mọi mô tả. Khi một chỉ dẫn khẳng định
+đồng thời yêu cầu góc rộng và toàn bộ chủ thể hiện trong khung, bổ sung một lần
+chỉ dẫn giữ khoảng trống quanh chủ thể, chi tiết phụ ở cùng khoảng cách máy ảnh.
+Cơ chế bố cục dùng câu chỉ dẫn, không có nội dung nhà/Santa/prompt QA cố định;
+không áp cho cận cảnh/macro, chữ trong ngoặc kép hoặc phủ định góc rộng/toàn bộ
+chủ thể hiện rõ. Tổng prompt vẫn chịu giới hạn2048. Không đổi model/steps,
+tham chiếu, quota, idempotency hoặc dữ liệu job cũ; không tự retry provider.
+
 ## Hồ sơ và avatar — 04/11/2026 (CONFIRMED)
 
 Theo yêu cầu chủ dự án: tất cả trang đăng nhập dùng cụm tài khoản căn phải trong

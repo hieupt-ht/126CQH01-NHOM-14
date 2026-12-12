@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { AppError } from "../errors/app-error.js";
 
-export const PROMPT_TERM_REVISION = "visual-terms-v9";
+export const PROMPT_TERM_REVISION = "visual-terms-v13";
 const CYCLO = "Vietnamese cyclo (a three-wheeled pedal rickshaw with a passenger seat in front and the pedaling position behind)";
 // A bounded terminology glossary, not a template for any complete user prompt.
 // Longest phrases win; e.g. "sáo" alone is ambiguous (bird/instrument) and is not mapped.
@@ -11,19 +11,20 @@ const glossary: Record<string, string> = {
   // gạc (antler/gauze) or đồng (copper/field). No complete prompt substitution.
   "nơ bạc": "silver ribbon bow",
   "một chậu mai vàng": "one pot of yellow apricot blossoms",
-  "một chậu mai vàng cạnh cửa": "one pot of yellow apricot blossoms beside the door",
+  "một chậu mai vàng cạnh cửa": "one potted yellow-flowering apricot plant beside the door",
   "chậu mai vàng": "a pot of yellow apricot blossoms",
   "gạc phân nhánh": "branching antlers",
   // M2M100 attached "has branching antlers" to Santa in the live retest.
   // Lock the explicit relative clause together with its animal and action.
-  "cưỡi trên lưng một con tuần lộc có gạc phân nhánh": "riding on the back of one reindeer with branching antlers",
+  "cưỡi trên lưng một con tuần lộc có gạc phân nhánh": "riding on the back of one reindeer whose head has branching antlers",
   "cưỡi trên lưng một con tuần lộc": "riding on the back of one reindeer",
-  "góc nhìn rộng": "wide view", "góc rộng": "a wide view",
+  "góc nhìn rộng": "wide view", "góc rộng": "a distant wide establishing shot",
   "một ngôi nhà nhỏ": "one small house",
   "bên lối đi": "beside a footpath",
   "toàn bộ ngôi nhà và lối đi": "the entire house and footpath",
-  "thấy toàn bộ ngôi nhà và lối đi": "the entire house and footpath are visible",
-  "sân vắng người": "an empty courtyard without people",
+  "thấy toàn bộ ngôi nhà và lối đi": "the entire house and footpath are visible inside the frame, with space around the full outline of the house",
+  // "Sân" does not imply an enclosed courtyard or a camera inside one.
+  "sân vắng người": "a yard without people",
   "cận cảnh một hộp quà xanh dương": "a close-up of one blue gift box",
   "hai quả táo": "two apples",
   // Keep these spatial references singular; do not map every táo xanh/đỏ,
@@ -52,7 +53,10 @@ const glossary: Record<string, string> = {
   "con rùa": "turtle", "rùa": "turtle",
   "bay giữa bầu trời": "flying in the open sky", "bay giữa trời": "flying in the open sky",
   "bay giữa trời cùng đàn tuần lộc": "flying in the open sky together with a herd of reindeer",
-  "ông thả các hộp quà xuống": "he is dropping gift boxes downward",
+  // Describe the released state of an unqualified drop, rather than an
+  // arrangement of suspended decorations. An explicit rope qualification wins.
+  "ông thả các hộp quà xuống bằng dây": "he is lowering the gift boxes on ropes",
+  "ông thả các hộp quà xuống": "he has released gift boxes from his hands; the separate gift boxes are falling freely downward through open air",
   "phát quà rơi xuống": "dropping gifts downward", "thả quà xuống": "dropping gifts downward",
   "đạp xe xích lô": "pedaling a " + CYCLO,
   "đạp xích lô": "pedaling a " + CYCLO,
