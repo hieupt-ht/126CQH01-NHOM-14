@@ -16,7 +16,17 @@ export interface ImageStorage {
   deliveryMode: string;
 }
 
+export const MODEL3D_STATUSES = ['processing', 'succeeded', 'failed'] as const;
+
+export interface ImageModel3d {
+  status: (typeof MODEL3D_STATUSES)[number];
+  bytes: number;
+  startedAt: Date;
+  error: string | null;
+}
+
 export interface Image {
+  model3d?: ImageModel3d | null;
   userId: Types.ObjectId;
   generationId: Types.ObjectId;
   title: string;
@@ -50,12 +60,23 @@ const imageStorageSchema = new Schema<ImageStorage>(
   { _id: false },
 );
 
+const model3dSchema = new Schema<ImageModel3d>(
+  {
+    status: { type: String, enum: MODEL3D_STATUSES, required: true },
+    bytes: { type: Number, default: 0, min: 0 },
+    startedAt: { type: Date, required: true },
+    error: { type: String, default: null },
+  },
+  { _id: false },
+);
+
 const imageSchema = new Schema<Image>(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
     generationId: { type: Schema.Types.ObjectId, ref: 'Generation', required: true, immutable: true },
     title: { type: String, required: true, trim: true },
     storage: { type: imageStorageSchema, required: true },
+    model3d: { type: model3dSchema, default: null },
     storageRevision: { type: Number, default: 1, min: 1 },
     integrity: { sha256: String },
     width: { type: Number, required: true, min: 1, validate: Number.isInteger },

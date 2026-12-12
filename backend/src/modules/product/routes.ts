@@ -29,9 +29,12 @@ import { createThreadRouter } from "../threads/routes.js";
 import { cursorFor, jobDto, objectId, pageQuery, visibleThreadIdsOf } from "./http-helpers.js";
 
 import type { VideoExperiment } from "../video/video.js";
+import { modelState, type ModelService } from "../model3d/model3d.js";
+import { sendModel } from "../model3d/send-model.js";
 
 export type ProductDependencies = {
   video?: VideoExperiment;
+  models?: ModelService;
   avatars?: AvatarService;
   generations?: GenerationService;
   registry?: StorageRegistry;
@@ -96,6 +99,29 @@ export function createProductRouter(
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy hình ảnh.");
     return image;
   }
+  function models() {
+    if (!dependencies.models) throw new AppError(503, "MODEL_NOT_CONFIGURED", "Chưa cấu hình mô hình 3D trong backend.");
+    return dependencies.models;
+  }
+  router.get("/images/:id/model", async (request, response) => {
+    models();
+    response.json({ success: true, data: modelState(await ownedImage(request.params.id, response)) });
+  });
+  router.post("/images/:id/model", async (request, response) => {
+    const service = models();
+    const input = parseInput(z.object({ regenerate: z.boolean().default(false) }).strict(), request.body);
+    const image = await ownedImage(request.params.id, response);
+    response.status(202).json({ success: true, data: await service.create(image, input.regenerate) });
+  });
+  router.get("/images/:id/model/file", async (request, response) => {
+    const service = models();
+    await sendModel(response, await service.open(await ownedImage(request.params.id, response)));
+  });
+  router.post("/images/:id/model/share", async (request, response) => {
+    const service = models();
+    parseInput(z.object({}).strict(), request.body);
+    response.json({ success: true, data: await service.share(await ownedImage(request.params.id, response)) });
+  });
   router.post("/images/:id/motion-suggestion", async (request, response) => {
     if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình Gemini trong backend.");
     parseInput(z.object({}).strict(), request.body);

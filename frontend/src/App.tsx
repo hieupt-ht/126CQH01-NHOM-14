@@ -1,3 +1,4 @@
+import ArPage from "./pages/ar/ArPage";
 import SessionGate from "./components/auth/SessionGate";
 import DashboardPage from "./pages/dashboard/DashboardPage";
 import LoginPage from "./pages/auth/LoginPage";
@@ -12,6 +13,7 @@ import AccountSettingsPage from "./pages/settings/AccountSettingsPage";
 
 function PageRoutes() {
   const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
+  if (pathname === "/ar") return <ArPage />;
   if (pathname === "/login") return <LoginPage />;
   if (pathname === "/register") return <RegisterPage />;
   if (pathname === "/app/create") return <CreateImagePage threadId={null} />;
