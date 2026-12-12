@@ -8,7 +8,7 @@ import type { ThreadRecord } from "../../services/threads";
 const BOTTOM_SLACK_PX = 80;
 
 export default function ThreadTimeline({
-  entries, thread, hasOlder, loadOlder, onFork, onMotion, onModel, forkingId = null, seedImage = null, seedDeleted = false, empty,
+  entries, thread, hasOlder, loadOlder, onFork, onMotion, forkingId = null, seedImage = null, seedDeleted = false, empty,
 }: {
   entries: GenerationRecord[];
   thread: ThreadRecord | null;
@@ -18,7 +18,6 @@ export default function ThreadTimeline({
   onFork(generationId: string): void;
   /** Switches the composer to motion mode for a saved image. */
   onMotion?(imageId: string, prompt: string): void;
-  onModel?(imageId: string): void;
   forkingId?: string | null;
   seedImage?: ImageRecord | null;
   seedDeleted?: boolean;
@@ -136,7 +135,7 @@ export default function ThreadTimeline({
         {entries.length === 0 && !forked ? empty : (
           <ol className="chat-timeline__list">
             {entries.map((job) => (
-              <TimelineEntry key={job.id} job={job} onFork={onFork} onMotion={onMotion} onModel={onModel} forking={forkingId === job.id} />
+              <TimelineEntry key={job.id} job={job} onFork={onFork} onMotion={onMotion} forking={forkingId === job.id} />
             ))}
           </ol>
         )}

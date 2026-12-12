@@ -1,6 +1,7 @@
 import Icon from "../ui/Icon";
 import PrivateImage from "../library/PrivateImage";
 import MotionResult from "./MotionResult";
+import ModelButton from "../model3d/ModelButton";
 import { styleOptions } from "../../domain/generationOptions";
 import { imageDetailHref } from "../../services/listNavigation";
 import type { GenerationRecord } from "../../services/resources";
@@ -31,11 +32,10 @@ const timeFormat = new Intl.DateTimeFormat("vi-VN", {
 });
 const secondsFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 
-export default function TimelineEntry({ job, onFork, onMotion, onModel, forking }: {
+export default function TimelineEntry({ job, onFork, onMotion, forking }: {
   job: GenerationRecord;
   onFork(generationId: string): void;
   onMotion?(imageId: string, prompt: string): void;
-  onModel?(imageId: string): void;
   forking: boolean;
 }) {
   const imageUrl = job.imageId ? "/api/v1/images/" + encodeURIComponent(job.imageId) : "";
@@ -104,11 +104,7 @@ export default function TimelineEntry({ job, onFork, onMotion, onModel, forking 
                 <Icon name="sparkles" size={14} />Tạo ảnh động
               </button>
             )}
-            {onModel && (
-              <button type="button" className="studio-button studio-button--subtle" onClick={() => onModel(job.imageId!)}>
-                <Icon name="image" size={14} />Tạo 3D
-              </button>
-            )}
+            <ModelButton key={job.imageId} imageId={job.imageId!} initial={job.model3d} />
           </div>
         )}
         {saved && job.videos?.map((video) => <MotionResult key={video.id} video={video} />)}

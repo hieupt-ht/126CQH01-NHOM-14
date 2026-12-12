@@ -9,7 +9,11 @@ import "./Model3d.css";
 const POLL_MS = 3000;
 const errorText = (reason: unknown) => reason instanceof Error ? reason.message : "Không thể xử lý yêu cầu.";
 
-export default function ModelDialog({ imageId, onClose }: { imageId: string; onClose: () => void }) {
+export default function ModelDialog({ imageId, onState, onClose }: {
+  imageId: string;
+  onState(status: ModelState["status"]): void;
+  onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [model, setModel] = useState<ModelState | null>(null);
   const [error, setError] = useState("");
@@ -19,6 +23,7 @@ export default function ModelDialog({ imageId, onClose }: { imageId: string; onC
   const processing = model?.status === "processing";
 
   useEffect(() => { dialog.current?.showModal(); }, []);
+  useEffect(() => { if (model) onState(model.status); }, [model?.status]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {

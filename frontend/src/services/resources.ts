@@ -13,6 +13,7 @@ export type ImageRecord = {
   downloadUrl: string;
   prompt?: string;
   model?: string;
+  model3d?: import("./models3d").ModelState["status"];
 };
 export type GenerationRecord = {
   usedReferenceImage?: boolean;
@@ -35,6 +36,8 @@ export type GenerationRecord = {
   imageDeleted?: boolean;
   /** Motion videos of this image (thread timeline only). */
   videos?: import("./videos").VideoSummary[];
+  /** 3D model status of this image (thread timeline only). */
+  model3d?: import("./models3d").ModelState["status"];
   startedAt: string | null;
   completedAt: string | null;
   model: string;
