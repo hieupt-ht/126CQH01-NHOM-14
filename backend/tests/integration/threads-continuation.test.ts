@@ -130,10 +130,10 @@ test("thread continuation image", { timeout: 180000 }, async (t) => {
       const original = "tạo cho tôi ảnh ông già noel đang cưỡi bầy tuần lộc bay giữa trời rồi phát quà rơi xuống";
       const expected = "Santa Claus riding a herd of reindeer flying in the open sky then dropping gifts downward";
       const translator = new CloudflarePromptTranslator("test", "test", async (_url, options) => {
-        const terms = JSON.parse(String(options?.body)).text.match(/FLUXTERM[A-F0-9]{8}X\d+END/g) ?? [];
+        const terms = JSON.parse(String(options?.body)).messages[1].content.match(/FLUXTERM[A-F0-9]{8}X\d+END/g) ?? [];
         assert.equal(terms.length, 4);
         return new Response(JSON.stringify({ result: {
-          translated_text: `${terms[0]} ${terms[1]} ${terms[2]} then ${terms[3]}`,
+          response: `${terms[0]} ${terms[1]} ${terms[2]} then ${terms[3]}`,
         } }));
       });
       const guardedService = new GenerationService(provider, storage,
@@ -174,10 +174,10 @@ test("thread continuation image", { timeout: 180000 }, async (t) => {
       const user = await newUser();
       const original = "tạo cho tôi bức ảnh trái dâu";
       const translator = new CloudflarePromptTranslator("test", "test", async (_url, options) => {
-        const masked = JSON.parse(String(options?.body)).text;
+        const masked = JSON.parse(String(options?.body)).messages[1].content;
         const terms = masked.match(/FLUXTERM[A-F0-9]{8}X\d+END/g) ?? [];
         assert.equal(terms.length, 1);
-        return new Response(JSON.stringify({ result: { translated_text: `Create a photo of ${terms[0]}` } }));
+        return new Response(JSON.stringify({ result: { response: `Create a photo of ${terms[0]}` } }));
       });
       const guardedService = new GenerationService(provider, storage,
         { userLimit: 20, appLimit: 100, cooldownMs: 0, checkpointDir: join(temp, "checkpoints") },

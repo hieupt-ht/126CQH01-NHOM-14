@@ -49,23 +49,23 @@ test("frontend submission through HTTP, DB and FLUX adapter for eight themes plu
     const isolatedFruitTranslated = "Exactly one strawberry, the only subject, on a white background.";
     const babyFruitTranslated = "One baby holding one strawberry.";
     const guardedTranslator = new CloudflarePromptTranslator("test", "test", async (_url, options) => {
-      const masked = JSON.parse(String(options?.body)).text;
+      const masked = JSON.parse(String(options?.body)).messages[1].content;
       const terms = masked.match(/FLUXTERM[A-F0-9]{8}X\d+END/g) ?? [];
       if (masked.includes("duy nhất trên nền trắng")) {
         assert.equal(terms.length, 1);
-        return new Response(JSON.stringify({ result: { translated_text: `Exactly ${terms[0]}, the only subject, on a white background.` } }));
+        return new Response(JSON.stringify({ result: { response: `Exactly ${terms[0]}, the only subject, on a white background.` } }));
       }
       if (masked.includes("một em bé cầm")) {
         assert.equal(terms.length, 1);
-        return new Response(JSON.stringify({ result: { translated_text: `One baby holding ${terms[0]}.` } }));
+        return new Response(JSON.stringify({ result: { response: `One baby holding ${terms[0]}.` } }));
       }
       if (terms.length === 1 || terms.length === 2) {
         // Reproduce the observed live mistranslation, not a pre-corrected fixture.
-        return new Response(JSON.stringify({ result: { translated_text: `Created by ${terms.join(" ")}` } }));
+        return new Response(JSON.stringify({ result: { response: `Created by ${terms.join(" ")}` } }));
       }
       assert.equal(terms.length, 4);
       return new Response(JSON.stringify({ result: {
-        translated_text: `An image of ${terms[0]} ${terms[1]}, ${terms[2]}, ${terms[3]}.`,
+        response: `An image of ${terms[0]} ${terms[1]}, ${terms[2]}, ${terms[3]}.`,
       } }));
     });
     const bytes = await sharp({ create: { width: 64, height: 48, channels: 3, background: "#224466" } }).png().toBuffer();

@@ -22,7 +22,7 @@ test("observed Tet translation restores framing and flower location; injected mi
     let calls = 0;
     const translator = new CloudflarePromptTranslator("test", "test", async (_url, options) => {
       calls++;
-      const masked = JSON.parse(String(options?.body)).text;
+      const masked = JSON.parse(String(options?.body)).messages[1].content;
       const parts = tokens(masked);
       assert.equal(parts.length, 6);
       const replay = (text: string) => text.replace(/FLUXTERMABCDEF12X(\d+)END/g, (_whole, index) => parts[Number(index)]);
@@ -31,7 +31,7 @@ test("observed Tet translation restores framing and flower location; injected mi
       // a claim that we recovered the unavailable historical failed response.
       let output = replay(fixture.rawTranslated);
       if (missing !== null) output = output.replace(parts[missing], "");
-      return new Response(JSON.stringify({ result: { translated_text: output } }));
+      return new Response(JSON.stringify({ result: { response: output } }));
     });
     // Replay the recorded token order unchanged; current glossary wording is
     // deliberately more explicit than the historical restored snapshot.
@@ -104,9 +104,9 @@ test("one berry and explicit ripe red strawberry preserve fruit and quantity, wh
     let calls = 0;
     const translator = new CloudflarePromptTranslator("test", "test", async (_url, options) => {
       calls++;
-      const parts = tokens(JSON.parse(String(options?.body)).text);
+      const parts = tokens(JSON.parse(String(options?.body)).messages[1].content);
       assert.equal(parts.length, 1, "protect quantity and fruit together");
-      return new Response(JSON.stringify({ result: { translated_text: `An image of ${parts[0]}.` } }));
+      return new Response(JSON.stringify({ result: { response: `An image of ${parts[0]}.` } }));
     });
     assert.equal(await translator.translateVietnameseToEnglish(original), expected);
     assert.equal(calls, 1);
@@ -127,8 +127,8 @@ test("a complete fruit description remains the subject even when M2M100 makes it
     let calls = 0;
     const translator = new CloudflarePromptTranslator("test", "test", async (_url, options) => {
       calls++;
-      const parts = tokens(JSON.parse(String(options?.body)).text);
-      return new Response(JSON.stringify({ result: { translated_text: `Created by ${parts.join(" ")}` } }));
+      const parts = tokens(JSON.parse(String(options?.body)).messages[1].content);
+      return new Response(JSON.stringify({ result: { response: `Created by ${parts.join(" ")}` } }));
     });
     assert.equal(await translator.translateVietnameseToEnglish(original), expected);
     assert.equal(calls, 1);
@@ -154,12 +154,12 @@ test("fruit alone on white and baby holding fruit stay distinct through translat
     let calls = 0;
     const translator = new CloudflarePromptTranslator("test", "test", async (_url, options) => {
       calls++;
-      const masked = JSON.parse(String(options?.body)).text;
+      const masked = JSON.parse(String(options?.body)).messages[1].content;
       const parts = tokens(masked);
       assert.equal(parts.length, 1);
       if (original.includes("em bé")) assert.match(masked, /một em bé cầm/);
       else assert.match(masked, /duy nhất trên nền trắng/);
-      return new Response(JSON.stringify({ result: { translated_text: translated.replace("TOKEN", parts[0]) } }));
+      return new Response(JSON.stringify({ result: { response: translated.replace("TOKEN", parts[0]) } }));
     });
     // M2M100 is simulated; this verifies that restoring fruit terms does not
     // strip the baby's presence/action or the sole-subject/background constraint.
@@ -173,12 +173,12 @@ test("Santa riding reindeer in midair and dropping gifts keeps all meaning units
   let calls = 0;
   const translator = new CloudflarePromptTranslator("account", "token", async (_url, init) => {
     calls++;
-    const masked = JSON.parse(String(init?.body)).text;
+    const masked = JSON.parse(String(init?.body)).messages[1].content;
     const parts = tokens(masked);
     assert.equal(parts.length, 4);
     assert.doesNotMatch(masked, /noel|tuần lộc|bay giữa trời|phát quà/iu);
     return new Response(JSON.stringify({ result: {
-      translated_text: `An image of ${parts[0]} ${parts[1]}, ${parts[2]}, ${parts[3]}.`,
+      response: `An image of ${parts[0]} ${parts[1]}, ${parts[2]}, ${parts[3]}.`,
     } }));
   });
   const result = await translator.translateVietnameseToEnglish(original);
@@ -192,25 +192,25 @@ test("Santa riding reindeer in midair and dropping gifts keeps all meaning units
 
 test("turtles remain turtles and do not turn into reindeer", async () => {
   const translator = new CloudflarePromptTranslator("account", "token", async (_url, init) => {
-    const parts = tokens(JSON.parse(String(init?.body)).text);
+    const parts = tokens(JSON.parse(String(init?.body)).messages[1].content);
     assert.equal(parts.length, 1);
-    return new Response(JSON.stringify({ result: { translated_text: `A ${parts[0]} swimming.` } }));
+    return new Response(JSON.stringify({ result: { response: `A ${parts[0]} swimming.` } }));
   });
   assert.equal(await translator.translateVietnameseToEnglish("Một con rùa đang bơi."), "A turtle swimming.");
   const mixed = protectPromptTerms("con rùa cạnh một con tuần lộc");
   assert.equal(mixed.restore(mixed.text), "turtle cạnh một reindeer");
 });
 
-test("M2M100 receives protected meaning units and exactly one translation request", async () => {
+test("the translator receives protected meaning units and exactly one translation request", async () => {
   let calls = 0;
   const translator = new CloudflarePromptTranslator("account", "token", async (url, init) => {
-    calls++; assert.match(String(url), /m2m100-1\.2b$/);
+    calls++; assert.match(String(url), /llama-3\.3-70b-instruct-fp8-fast$/);
     const body = JSON.parse(String(init?.body));
-    assert.equal(body.source_lang, "vietnamese"); assert.equal(body.target_lang, "english");
-    const parts = tokens(body.text); assert.equal(parts.length, 3);
-    assert.doesNotMatch(body.text, /con trâu|thổi sáo|lúa chín/);
+    assert.equal(body.messages[0].role, "system");
+    const parts = tokens(body.messages[1].content); assert.equal(parts.length, 3);
+    assert.doesNotMatch(body.messages[1].content, /con trâu|thổi sáo|lúa chín/);
     return new Response(JSON.stringify({ success: true, result: {
-      translated_text: `A boy is ${parts[0]} in Vietnam while ${parts[1]} in one ${parts[2]}.`,
+      response: `A boy is ${parts[0]} in Vietnam while ${parts[1]} in one ${parts[2]}.`,
     } }));
   });
   const translated = await translator.translateVietnameseToEnglish(source);
@@ -244,12 +244,12 @@ test("missing, duplicated, corrupted or invented protected tokens fail before im
     let calls = 0;
     const translator = new CloudflarePromptTranslator("account", "token", async (_url, init) => {
       calls++;
-      const parts = tokens(JSON.parse(String(init?.body)).text);
+      const parts = tokens(JSON.parse(String(init?.body)).messages[1].content);
       const output = fault === "omit" ? "A boy riding a beetle and blasting."
         : fault === "duplicate" ? [...parts, parts[0]].join(" ")
         : fault === "unknown" ? [...parts, parts[0].replace("X0END", "X999END")].join(" ")
         : parts.join(" ").replace("FLUXTERM", "FLUXBROKEN");
-      return new Response(JSON.stringify({ result: { translated_text: output } }));
+      return new Response(JSON.stringify({ result: { response: output } }));
     });
     await assert.rejects(translator.translateVietnameseToEnglish(source),
       (error: unknown) => error instanceof AppError && error.code === "PROMPT_TRANSLATION_INCOMPLETE" && error.statusCode === 422);
@@ -269,11 +269,11 @@ test("cyclo subject and pedaling action survive translation without inventing a 
     let calls = 0;
     const translator = new CloudflarePromptTranslator("account", "token", async (_url, init) => {
       calls++;
-      const masked = JSON.parse(String(init?.body)).text;
+      const masked = JSON.parse(String(init?.body)).messages[1].content;
       const parts = tokens(masked);
       assert.equal(parts.length, 1, "longest action+vehicle phrase must be protected as one unit");
       assert.doesNotMatch(masked, /xích[ -]lô/iu);
-      return new Response(JSON.stringify({ success: true, result: { translated_text: `One monkey is ${parts[0]}.` } }));
+      return new Response(JSON.stringify({ success: true, result: { response: `One monkey is ${parts[0]}.` } }));
     });
     const translated = await translator.translateVietnameseToEnglish(original);
     assert.match(translated, /^One monkey is pedaling a Vietnamese cyclo/);

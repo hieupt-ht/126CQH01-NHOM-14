@@ -98,15 +98,14 @@ test("prompt translation preserves Vietnamese text at the adapter boundary and r
     "test-token",
     async (url, init) => {
       count++;
-      assert.match(String(url), /@cf\/meta\/m2m100-1\.2b$/);
+      assert.match(String(url), /@cf\/meta\/llama-3\.3-70b-instruct-fp8-fast$/);
       assert.equal(init?.method, "POST");
-      assert.deepEqual(JSON.parse(String(init?.body)), {
-        text: source,
-        source_lang: "vietnamese",
-        target_lang: "english",
-      });
+      const sent = JSON.parse(String(init?.body));
+      assert.equal(sent.messages[0].role, "system");
+      assert.deepEqual(sent.messages[1], { role: "user", content: source });
+      assert.equal(sent.temperature, 0);
       assert.ok(init?.signal);
-      return new Response(JSON.stringify({ success: true, result: { translated_text: translated } }));
+      return new Response(JSON.stringify({ success: true, result: { response: translated } }));
     },
   );
   assert.equal(await translator.translateVietnameseToEnglish(source), translated);
@@ -120,9 +119,9 @@ test("prompt translation preserves Vietnamese text at the adapter boundary and r
 
 test("translation rejects unsuccessful, empty and malformed provider results", async () => {
   for (const payload of [
-    { success: false, result: { translated_text: "Unrelated output" } },
-    { success: true, result: { translated_text: "   " } },
-    { success: true, result: { translated_text: 123 } },
+    { success: false, result: { response: "Unrelated output" } },
+    { success: true, result: { response: "   " } },
+    { success: true, result: { response: 123 } },
     { success: true, result: null },
   ]) {
     let calls = 0;
@@ -143,8 +142,8 @@ test("explicit watercolor request gets reference-approved medium details without
     let calls = 0;
     const translator = new CloudflarePromptTranslator("a", "b", async (_url, init) => {
       calls++;
-      assert.equal(JSON.parse(String(init?.body)).text, source);
-      return new Response(JSON.stringify({ success: true, result: { translated_text: droppedStyle } }));
+      assert.equal(JSON.parse(String(init?.body)).messages[1].content, source);
+      return new Response(JSON.stringify({ success: true, result: { response: droppedStyle } }));
     });
     const result = await translator.translateVietnameseToEnglish(source);
     assert.match(result, /^Hand-painted watercolor illustration on textured watercolor paper/);
@@ -165,12 +164,12 @@ test("watercolor guard does not invent styles from negatives, quotations or ordi
     "Một ngôi nhà chụp chân thực.",
   ]) {
     const translator = new CloudflarePromptTranslator("a", "b", async () =>
-      new Response(JSON.stringify({ result: { translated_text: "Mock faithful translation." } })));
+      new Response(JSON.stringify({ result: { response: "Mock faithful translation." } })));
     assert.equal(await translator.translateVietnameseToEnglish(source), "Mock faithful translation.");
   }
   for (const translation of ["A watercolor house.", "A watercolour house.", "A water-color house."]) {
     const translator = new CloudflarePromptTranslator("a", "b", async () =>
-      new Response(JSON.stringify({ result: { translated_text: translation } })));
+      new Response(JSON.stringify({ result: { response: translation } })));
     const result = await translator.translateVietnameseToEnglish("Tranh màu nước về ngôi nhà.");
     assert.match(result, /^Hand-painted watercolor illustration/);
     assert.ok(result.endsWith(translation));
@@ -179,7 +178,7 @@ test("watercolor guard does not invent styles from negatives, quotations or ordi
 
 test("restoring omitted style still enforces the submitted prompt length limit", async () => {
   const translator = new CloudflarePromptTranslator("a", "b", async () =>
-    new Response(JSON.stringify({ result: { translated_text: "x".repeat(2040) } })));
+    new Response(JSON.stringify({ result: { response: "x".repeat(2040) } })));
   await assert.rejects(translator.translateVietnameseToEnglish("Tranh màu nước về ngôi nhà."),
     (error: unknown) => error instanceof AppError && error.code === "INVALID_PROMPT");
 });
@@ -196,8 +195,8 @@ test("translation adapter forwards English, mixed, multiline, long and constrain
     let calls = 0;
     const translator = new CloudflarePromptTranslator("test-account", "test-token", async (_url, init) => {
       calls++;
-      assert.equal(JSON.parse(String(init?.body)).text, prompt);
-      return new Response(JSON.stringify({ result: { translated_text: "Mock English translation." } }));
+      assert.equal(JSON.parse(String(init?.body)).messages[1].content, prompt);
+      return new Response(JSON.stringify({ result: { response: "Mock English translation." } }));
     });
     assert.equal(await translator.translateVietnameseToEnglish(prompt), "Mock English translation.");
     assert.equal(calls, 1);
@@ -231,7 +230,7 @@ test("translation errors, timeouts and oversized output fail closed without retr
   const oversized = new CloudflarePromptTranslator(
     "a",
     "b",
-    async () => new Response(JSON.stringify({ result: { translated_text: "x".repeat(2049) } })),
+    async () => new Response(JSON.stringify({ result: { response: "x".repeat(2049) } })),
   );
   await assert.rejects(
     oversized.translateVietnameseToEnglish("một con mèo"),
