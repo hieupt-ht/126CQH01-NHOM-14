@@ -35,14 +35,15 @@ const glossary: Record<string, string> = {
   "một chiếc chìa khóa đồng": "one copper key",
   "ánh sáng kỳ ảo dịu": "soft magical light",
   // Keep the explicit fruit and quantity; standalone "dâu" can also mean bride.
+  // "trái/quả dâu" means strawberry here (owner, 12/12/2026); "dâu tằm" stays mulberry.
   "một quả dâu tây chín đỏ": "one ripe red strawberry",
   "một trái dâu tây chín đỏ": "one ripe red strawberry",
   "một quả dâu tây": "one strawberry", "một trái dâu tây": "one strawberry",
   "một quả dâu tằm": "one mulberry", "một trái dâu tằm": "one mulberry",
-  "một trái dâu": "one berry", "một quả dâu": "one berry",
+  "một trái dâu": "one strawberry", "một quả dâu": "one strawberry",
   "trái dâu tây": "strawberry", "quả dâu tây": "strawberry",
   "trái dâu tằm": "mulberry", "quả dâu tằm": "mulberry",
-  "trái dâu": "berry", "quả dâu": "berry",
+  "trái dâu": "strawberry", "quả dâu": "strawberry",
   "dâu tây": "strawberry", "dâu tằm": "mulberry",
   "ở giữa khung hình": "centered in the frame",
   "ông già noel": "Santa Claus", "ông già nô-en": "Santa Claus",

@@ -25,8 +25,8 @@ type AcceptanceCase = {
 // are explicit fixtures, not evidence of live M2M100 or FLUX quality.
 const cases: AcceptanceCase[] = [
   { id: 1, style: "none", original: "Tạo cho tôi một trái dâu.",
-    translated: "An image of one berry.", tokenCount: 1, mockTranslation: t => `Created by ${t[0]}`,
-    required: [/one berry/], forbidden: /baby|person|people|bride|horse/i },
+    translated: "An image of one strawberry.", tokenCount: 1, mockTranslation: t => `Created by ${t[0]}`,
+    required: [/one strawberry/], forbidden: /baby|person|people|bride|horse/i },
   { id: 2, style: "none", original: "Một con rùa cạn có mai nâu đang bò trên phiến đá cạnh hồ.",
     translated: "A land turtle with a brown shell crawling on a rock slab beside a lake.", tokenCount: 1,
     mockTranslation: t => `A land ${t[0]} with a brown shell crawling on a rock slab beside a lake.`,

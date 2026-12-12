@@ -94,9 +94,9 @@ test("live QA visual phrases protect color, material, count and framing without 
   assert.equal(negated.restore(negated.text), "without silver ribbon bow trên hộp quà.");
 });
 
-test("one berry and explicit ripe red strawberry preserve fruit and quantity, while bride remains distinct", async () => {
+test("one strawberry and explicit ripe red strawberry preserve fruit and quantity, while bride remains distinct", async () => {
   for (const [original, expected] of [
-    ["tạo cho tôi một trái dâu", "An image of one berry."],
+    ["tạo cho tôi một trái dâu", "An image of one strawberry."],
     ["một quả dâu tây chín đỏ", "An image of one ripe red strawberry."],
     ["một trái dâu tằm", "An image of one mulberry."],
     ["MỘT QUẢ DÂU TÂY CHÍN ĐỎ".normalize("NFD"), "An image of one ripe red strawberry."],
@@ -120,7 +120,7 @@ test("one berry and explicit ripe red strawberry preserve fruit and quantity, wh
 
 test("a complete fruit description remains the subject even when M2M100 makes it the creator", async () => {
   for (const [original, expected] of [
-    ["tạo cho tôi một trái dâu", "An image of one berry."],
+    ["tạo cho tôi một trái dâu", "An image of one strawberry."],
     ["một quả dâu tây chín đỏ ở giữa khung hình", "An image of one ripe red strawberry centered in the frame."],
     ["Vẽ giúp tôi một trái dâu tằm.", "An image of one mulberry."],
   ]) {

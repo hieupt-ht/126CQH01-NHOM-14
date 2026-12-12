@@ -41,7 +41,7 @@ test("frontend submission through HTTP, DB and FLUX adapter for eight themes plu
     const fruitOriginal = "tạo cho tôi một trái dâu";
     const fruitControl = "một quả dâu tây chín đỏ";
     const centeredFruit = "một quả dâu tây chín đỏ ở giữa khung hình";
-    const fruitTranslated = "An image of one berry.";
+    const fruitTranslated = "An image of one strawberry.";
     const fruitControlTranslated = "An image of one ripe red strawberry.";
     const centeredFruitTranslated = "An image of one ripe red strawberry centered in the frame.";
     const isolatedFruit = "một quả dâu tây duy nhất trên nền trắng";
@@ -193,7 +193,7 @@ test("frontend submission through HTTP, DB and FLUX adapter for eight themes plu
           assert.equal(stored!.referenceImages?.length ?? 0, 0);
           assert.equal(stored!.continuedFromImageId, null);
           assert.equal(stored!.model, "@cf/black-forest-labs/flux-1-schnell");
-          assert.match(stored!.submittedPrompt, /one (?:berry|ripe red strawberry)/);
+          assert.match(stored!.submittedPrompt, /one (?:strawberry|ripe red strawberry)/);
           assert.doesNotMatch(stored!.submittedPrompt, /bride|person|horse/i);
           assert.doesNotMatch(translatedScene, /riding/i);
           assert.doesNotMatch(stored!.submittedPrompt, /Created by/i);
