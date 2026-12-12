@@ -1,6 +1,6 @@
 import mongoose, { Types } from "mongoose";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile, unlink, readdir } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile, unlink, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
 import { DEFAULT_PRESENTATION, applyImageStyle, padImageToRatio, type Presentation } from "./presentation.js";
@@ -13,6 +13,7 @@ import {
 import { acquireGenerationLocks, reconcileGenerationLocks, releaseGenerationLocks } from "./locks.js";
 import { threadTitleFromPrompt } from "../threads/title.js";
 import { continuationUnavailable, findContinuationImage, loadContinuationReference } from "./continuation.js";
+import { modelPath } from "../model3d/model3d.js";
 import { AppError } from "../../errors/app-error.js";
 import type { GenerationDocument } from "../../models/generation.model.js";
 import type { ThreadDocument } from "../../models/thread.model.js";
@@ -693,6 +694,7 @@ export class GenerationService {
     }).limit(10);
     for (const image of images) {
       try {
+        await rm(modelPath(this.options.checkpointDir, String(image._id)), { force: true });
         await (
           this.registry ? this.registry.forObject(image.storage) : this.storage
         ).delete(image.storage);
