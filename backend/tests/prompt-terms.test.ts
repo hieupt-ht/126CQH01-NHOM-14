@@ -1,11 +1,190 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFile } from "node:fs/promises";
 import { CloudflarePromptTranslator } from "../src/providers/prompt-translation.js";
-import { protectPromptTerms } from "../src/providers/prompt-terms.js";
+import { protectPromptTerms, PromptTermTranslationError } from "../src/providers/prompt-terms.js";
 import { AppError } from "../src/errors/app-error.js";
 
 const source = "tạo giúp tôi một cậu bé đang cưỡi trên con trâu Việt Nam và thổi sáo trên 1 cánh đồng lúa chín";
 const tokens = (text: string) => text.match(/FLUXTERM[A-F0-9]{8}X\d+END/g) ?? [];
+
+test("observed Tet translation restores framing and flower location; injected missing codes fail closed with exact indexes", async () => {
+  const fixture = JSON.parse(await readFile(new URL("./fixtures/tet-translation-observed.json", import.meta.url), "utf8"));
+  for (const missing of [null, 0, 3, 4] as const) {
+    let calls = 0;
+    const translator = new CloudflarePromptTranslator("test", "test", async (_url, options) => {
+      calls++;
+      const masked = JSON.parse(String(options?.body)).text;
+      const parts = tokens(masked);
+      assert.equal(parts.length, 6);
+      const replay = (text: string) => text.replace(/FLUXTERMABCDEF12X(\d+)END/g, (_whole, index) => parts[Number(index)]);
+      assert.equal(masked, replay(fixture.masked));
+      // Only the nonce changes. Omission is an explicitly injected fault, not
+      // a claim that we recovered the unavailable historical failed response.
+      let output = replay(fixture.rawTranslated);
+      if (missing !== null) output = output.replace(parts[missing], "");
+      return new Response(JSON.stringify({ result: { translated_text: output } }));
+    });
+    if (missing === null) assert.equal(await translator.translateVietnameseToEnglish(fixture.original), fixture.restored);
+    else await assert.rejects(translator.translateVietnameseToEnglish(fixture.original), error => {
+      assert.ok(error instanceof PromptTermTranslationError);
+      assert.equal(error.code, "PROMPT_TRANSLATION_INCOMPLETE");
+      assert.deepEqual(error.diagnostics, { missingTermIndexes: [missing], duplicatedTermIndexes: [], unexpectedTokenCount: 0, unresolvedMarker: false });
+      return true;
+    });
+    assert.equal(calls, 1, "never retry a rejected translation");
+  }
+  const protectedPrompt = protectPromptTerms(fixture.original);
+  const parts = tokens(protectedPrompt.text);
+  assert.throws(() => protectedPrompt.restore(protectedPrompt.text + " " + parts[4]), error => {
+    assert.ok(error instanceof PromptTermTranslationError);
+    assert.deepEqual(error.diagnostics.duplicatedTermIndexes, [4]);
+    return true;
+  });
+});
+
+test("live QA visual phrases protect color, material, count and framing without interpreting ambiguous words", () => {
+  for (const [source, expected] of [
+    ["nơ bạc", "silver ribbon bow"],
+    ["chậu mai vàng", "a pot of yellow apricot blossoms"],
+    ["một chậu mai vàng", "one pot of yellow apricot blossoms"],
+    ["một chậu mai vàng cạnh cửa", "one pot of yellow apricot blossoms beside the door"],
+    ["thấy toàn bộ ngôi nhà và lối đi", "the entire house and footpath are visible"],
+    ["gạc phân nhánh", "branching antlers"],
+    ["góc nhìn rộng", "wide view"],
+    ["cưỡi trên lưng một con tuần lộc có gạc phân nhánh", "riding on the back of one reindeer with branching antlers"],
+    ["cưỡi trên lưng một con tuần lộc", "riding on the back of one reindeer"],
+    ["hai quả táo", "two apples"],
+    ["táo xanh ở bên trái khung hình", "the green apple on the left of the frame"],
+    ["táo đỏ ở bên phải", "the red apple on the right"],
+    ["lá thu mờ ở hậu cảnh", "blurred autumn leaves in the background"],
+    ["một chiếc chìa khóa đồng", "one copper key"],
+    ["ánh sáng kỳ ảo dịu", "soft magical light"],
+  ]) {
+    for (const variant of [source, source.toLocaleUpperCase("vi").normalize("NFD")]) {
+      const guarded = protectPromptTerms(variant);
+      assert.equal(tokens(guarded.text).length, 1);
+      assert.equal(guarded.restore(guarded.text), expected);
+      assert.throws(() => guarded.restore("Translation silently dropped the detail."),
+        (error: unknown) => error instanceof AppError && error.code === "PROMPT_TRANSLATION_INCOMPLETE");
+      assert.throws(() => guarded.restore(guarded.text + " " + guarded.text),
+        (error: unknown) => error instanceof AppError && error.code === "PROMPT_TRANSLATION_INCOMPLETE");
+    }
+  }
+  for (const unrelated of ["Chiếc nơ bị bạc màu.", "Ngày mai mua chậu vàng.",
+    "Gạc y tế trên bàn.", "Một đồng hồ màu xanh.", "Ba quả táo xanh ở phía trái."]) {
+    assert.equal(protectPromptTerms(unrelated).text, unrelated);
+  }
+  const negated = protectPromptTerms("Không có nơ bạc trên hộp quà.");
+  assert.equal(negated.restore(negated.text), "without silver ribbon bow trên hộp quà.");
+});
+
+test("one berry and explicit ripe red strawberry preserve fruit and quantity, while bride remains distinct", async () => {
+  for (const [original, expected] of [
+    ["tạo cho tôi một trái dâu", "An image of one berry."],
+    ["một quả dâu tây chín đỏ", "An image of one ripe red strawberry."],
+    ["một trái dâu tằm", "An image of one mulberry."],
+    ["MỘT QUẢ DÂU TÂY CHÍN ĐỎ".normalize("NFD"), "An image of one ripe red strawberry."],
+  ]) {
+    let calls = 0;
+    const translator = new CloudflarePromptTranslator("test", "test", async (_url, options) => {
+      calls++;
+      const parts = tokens(JSON.parse(String(options?.body)).text);
+      assert.equal(parts.length, 1, "protect quantity and fruit together");
+      return new Response(JSON.stringify({ result: { translated_text: `An image of ${parts[0]}.` } }));
+    });
+    assert.equal(await translator.translateVietnameseToEnglish(original), expected);
+    assert.equal(calls, 1);
+    const guarded = protectPromptTerms(original);
+    assert.throws(() => guarded.restore("Give me a bride."),
+      (error: unknown) => error instanceof AppError && error.code === "PROMPT_TRANSLATION_INCOMPLETE");
+  }
+  const bride = "Một cô dâu trong lễ cưới.";
+  assert.equal(protectPromptTerms(bride).text, bride);
+});
+
+test("a complete fruit description remains the subject even when M2M100 makes it the creator", async () => {
+  for (const [original, expected] of [
+    ["tạo cho tôi một trái dâu", "An image of one berry."],
+    ["một quả dâu tây chín đỏ ở giữa khung hình", "An image of one ripe red strawberry centered in the frame."],
+    ["Vẽ giúp tôi một trái dâu tằm.", "An image of one mulberry."],
+  ]) {
+    let calls = 0;
+    const translator = new CloudflarePromptTranslator("test", "test", async (_url, options) => {
+      calls++;
+      const parts = tokens(JSON.parse(String(options?.body)).text);
+      return new Response(JSON.stringify({ result: { translated_text: `Created by ${parts.join(" ")}` } }));
+    });
+    assert.equal(await translator.translateVietnameseToEnglish(original), expected);
+    assert.equal(calls, 1);
+  }
+  // The correction must not erase extra subjects, actions, quantities or text.
+  for (const original of [
+    "Một trái dâu cạnh hai quả táo.", "Một trái dâu đang lăn xuống bàn.",
+    "Không có một trái dâu.", 'Một bảng ghi chữ "một trái dâu".',
+    "Hai trái dâu.", "Một trái dâu màu xanh.", "Một trái dâu không ở giữa khung hình.",
+  ]) {
+    const guarded = protectPromptTerms(original);
+    const restored = guarded.restore(guarded.text);
+    assert.doesNotMatch(restored, /^An image of /);
+    assert.equal(guarded.restore("Mock translation: " + guarded.text), "Mock translation: " + restored);
+  }
+});
+
+test("fruit alone on white and baby holding fruit stay distinct through translation and normalization", async () => {
+  for (const [original, translated, expected] of [
+    ["một quả dâu tây duy nhất trên nền trắng", "Exactly TOKEN, the only subject, on a white background.", "Exactly one strawberry, the only subject, on a white background."],
+    ["một em bé cầm một quả dâu tây", "One baby holding TOKEN.", "One baby holding one strawberry."],
+  ]) {
+    let calls = 0;
+    const translator = new CloudflarePromptTranslator("test", "test", async (_url, options) => {
+      calls++;
+      const masked = JSON.parse(String(options?.body)).text;
+      const parts = tokens(masked);
+      assert.equal(parts.length, 1);
+      if (original.includes("em bé")) assert.match(masked, /một em bé cầm/);
+      else assert.match(masked, /duy nhất trên nền trắng/);
+      return new Response(JSON.stringify({ result: { translated_text: translated.replace("TOKEN", parts[0]) } }));
+    });
+    // M2M100 is simulated; this verifies that restoring fruit terms does not
+    // strip the baby's presence/action or the sole-subject/background constraint.
+    assert.equal(await translator.translateVietnameseToEnglish(original), expected);
+    assert.equal(calls, 1);
+  }
+});
+
+test("Santa riding reindeer in midair and dropping gifts keeps all meaning units", async () => {
+  const original = "tạo cho tôi ảnh ông già noel đang cưỡi bầy tuần lộc bay giữa trời rồi phát quà rơi xuống";
+  let calls = 0;
+  const translator = new CloudflarePromptTranslator("account", "token", async (_url, init) => {
+    calls++;
+    const masked = JSON.parse(String(init?.body)).text;
+    const parts = tokens(masked);
+    assert.equal(parts.length, 4);
+    assert.doesNotMatch(masked, /noel|tuần lộc|bay giữa trời|phát quà/iu);
+    return new Response(JSON.stringify({ result: {
+      translated_text: `An image of ${parts[0]} ${parts[1]}, ${parts[2]}, ${parts[3]}.`,
+    } }));
+  });
+  const result = await translator.translateVietnameseToEnglish(original);
+  assert.equal(result, "An image of Santa Claus riding a herd of reindeer, flying in the open sky, dropping gifts downward.");
+  assert.doesNotMatch(result, /turtle|sleigh|FLUXTERM/i);
+  assert.equal(calls, 1);
+  const protectedPrompt = protectPromptTerms(original);
+  assert.throws(() => protectedPrompt.restore("Santa Claus riding a turtle."),
+    (error: unknown) => error instanceof AppError && error.code === "PROMPT_TRANSLATION_INCOMPLETE");
+});
+
+test("turtles remain turtles and do not turn into reindeer", async () => {
+  const translator = new CloudflarePromptTranslator("account", "token", async (_url, init) => {
+    const parts = tokens(JSON.parse(String(init?.body)).text);
+    assert.equal(parts.length, 1);
+    return new Response(JSON.stringify({ result: { translated_text: `A ${parts[0]} swimming.` } }));
+  });
+  assert.equal(await translator.translateVietnameseToEnglish("Một con rùa đang bơi."), "A turtle swimming.");
+  const mixed = protectPromptTerms("con rùa cạnh một con tuần lộc");
+  assert.equal(mixed.restore(mixed.text), "turtle cạnh một reindeer");
+});
 
 test("M2M100 receives protected meaning units and exactly one translation request", async () => {
   let calls = 0;

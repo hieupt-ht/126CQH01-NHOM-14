@@ -1,5 +1,5 @@
 import { AppError } from "../errors/app-error.js";
-import { protectPromptTerms, PROMPT_TERM_REVISION } from "./prompt-terms.js";
+import { protectPromptTerms, PROMPT_TERM_REVISION, PromptTermTranslationError } from "./prompt-terms.js";
 
 export const MAX_TRANSLATED_PROMPT_LENGTH = 2048;
 const TRANSLATION_MODEL = "@cf/meta/m2m100-1.2b";
@@ -104,7 +104,18 @@ export class CloudflarePromptTranslator implements PromptTranslator {
     if (typeof translatedPrompt !== "string" || !translatedPrompt.trim())
       throw translationError();
 
-    const normalizedPrompt = preserveWatercolorInstruction(prompt, protectedPrompt.restore(translatedPrompt.trim()));
+    let restoredPrompt: string;
+    try {
+      restoredPrompt = protectedPrompt.restore(translatedPrompt.trim());
+    } catch (error) {
+      if (error instanceof PromptTermTranslationError) {
+        // Indexes/counts only: never log prompt text, temporary codes, raw
+        // provider responses or credentials. Keep the HTTP error contract safe.
+        console.warn("Prompt translation term integrity rejected " + JSON.stringify({ revision: this.revision, ...error.diagnostics }));
+      }
+      throw error;
+    }
+    const normalizedPrompt = preserveWatercolorInstruction(prompt, restoredPrompt);
     if (normalizedPrompt.length > MAX_TRANSLATED_PROMPT_LENGTH)
       throw new AppError(
         400,

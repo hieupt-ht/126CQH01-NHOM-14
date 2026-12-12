@@ -55,18 +55,30 @@ test("style presets retain scene text and enforce the final prompt limit", () =>
 
 test("every selectable preset preserves scene, applies once and enforces provider limit", () => {
   const scene = "A boy riding a water buffalo while playing a flute in a rice field.";
-  assert.equal(IMAGE_STYLES.length, 9); // Eight visual styles plus no preset.
+  assert.equal(IMAGE_STYLES.length, 17); // Sixteen choices plus no preset.
   for (const style of IMAGE_STYLES.filter(value => value !== "none")) {
     const submitted = applyImageStyle(scene, style);
     assert.ok(submitted.length > scene.length);
     assert.ok(submitted.includes(scene));
-    if (style !== "oil-painting") assert.ok(submitted.endsWith(scene));
+    if (style === "tet" || style === "spring" || style === "summer") assert.ok(submitted.startsWith(scene + "\n\n"));
+    else if (style !== "oil-painting") assert.ok(submitted.endsWith(scene));
     assert.equal(applyImageStyle(submitted, style), submitted);
     assert.throws(() => applyImageStyle("x".repeat(2048), style));
   }
   assert.match(applyImageStyle(scene, "oil-painting"), /impasto brush strokes/);
   assert.match(applyImageStyle(scene, "3d"), /3D render/);
   assert.match(applyImageStyle(scene, "comic"), /bold ink outlines/);
+});
+
+test("summer accents follow the fruit subject without imposing a landscape", () => {
+  for (const scene of ["An image of one berry.", "An image of one ripe red strawberry centered in the frame."]) {
+    const submitted = applyImageStyle(scene, "summer");
+    assert.ok(submitted.startsWith(scene + "\n\n"));
+    assert.match(submitted, /requested subjects clearly visible as the main focus/);
+    assert.match(submitted, /preserving their count, actions, setting and camera framing/);
+    assert.doesNotMatch(submitted, /clear blue sky|lush greenery|house|roof|garden/i);
+    assert.equal(applyImageStyle(submitted, "summer"), submitted);
+  }
 });
 
 test("oil replaces the reported medium directive while preserving subjects and quoted lettering", () => {

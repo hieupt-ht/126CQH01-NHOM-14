@@ -3,7 +3,7 @@ import { AppError } from "../../errors/app-error.js";
 import { WATERCOLOR_DIRECTION } from "../../providers/prompt-translation.js";
 
 export const ASPECT_RATIOS = ["auto", "1:1", "16:9", "9:16", "4:3", "3:4"] as const;
-export const IMAGE_STYLES = ["none", "watercolor", "cinematic", "photographic", "illustration", "anime", "oil-painting", "3d", "comic"] as const;
+export const IMAGE_STYLES = ["none", "watercolor", "cinematic", "photographic", "illustration", "anime", "oil-painting", "3d", "comic", "winter", "christmas", "tet", "spring", "summer", "autumn", "fairytale", "space"] as const;
 export type Presentation = { aspectRatio: typeof ASPECT_RATIOS[number]; style: typeof IMAGE_STYLES[number] };
 export const DEFAULT_PRESENTATION: Presentation = { aspectRatio: "auto", style: "none" };
 const OIL_PAINTING_DIRECTION = "Oil painting on textured canvas, heavy impasto oil paint with a tactile physical surface. Broad impasto brush strokes and raised palette-knife ridges sculpt the figures and background. Broken color, thick layered pigments, swirling directional strokes and coarse woven canvas grain. Paint relief catches the light. The entire scene is hand-painted, with distinct paint marks even in fine details. Preserve the subjects, actions, composition and requested lettering. Scene description: ";
@@ -59,11 +59,23 @@ const directions: Record<Presentation["style"], string> = {
   "oil-painting": OIL_PAINTING_DIRECTION,
   "3d": "Stylized 3D rendered illustration, with clearly modeled three-dimensional forms, dimensional materials, soft global illumination and contact shadows. Apply this 3D treatment to the entire scene, preserving the subjects, actions, composition and any requested lettering. ",
   comic: "Comic book illustration, with bold ink outlines, flat color blocks, halftone shading and expressive drawn forms. Apply this comic-book treatment to the entire scene, preserving the subjects, actions, composition and any requested lettering or dialogue. ",
+  winter: "Winter setting: visible snow covering the ground and nearby surfaces, frosty details and crisp cold air with cool light. Keep every subject, action and spatial relationship in the scene description recognizable. Adapt the surroundings to winter while following the requested composition. Scene description: ",
+  christmas: "Christmas setting: a clearly visible decorated Christmas tree with warm fairy lights and wrapped gifts near the main subject. Create a festive atmosphere. Keep the original subjects, actions and spatial relationships recognizable, and follow the requested composition. Scene description: ",
+  tet: "Vietnamese Tet seasonal decoration: the scene description above determines the main subjects, their number, actions, positions and camera framing. Keep those subjects sharply focused and visually dominant. Include people only when the scene description explicitly requests them, preserving their requested count and framing. For an exterior scene, use a small potted flowering yellow apricot or pink peach tree beside the porch, with a few small red lucky-money envelopes or square banh chung rice cakes wrapped in green leaves around the entrance. Keep these decorations secondary in scale and emphasis. For other scenes, adapt the festive accents to the requested setting. Preserve paths and surrounding space in wide views; follow close-up framing only when requested.",
+  spring: "Spring atmosphere: add fresh spring colors and gentle clear daylight to the scene described above. Preserve its subjects, their number, actions, riding arrangement, location and camera framing. Keep airborne scenes in the open sky. Use subtle blooming flowers or fresh young green foliage only where compatible with the requested setting. Seasonal details remain secondary to the described scene.",
+  summer: "Summer atmosphere: use warm sunlight and vivid summer colors on the subjects described above. Keep the requested subjects clearly visible as the main focus, preserving their count, actions, setting and camera framing. Add only subtle seasonal accents where they fit the requested scene.",
+  autumn: "Autumn setting: clearly visible yellow, orange and red leaves on surrounding trees and scattered on the ground, with warm golden autumn light. Keep the original subjects, actions and spatial relationships recognizable, and follow the requested composition. Scene description: ",
+  fairytale: "Fairytale setting: an enchanted world with glowing fireflies, magical flowers and softly luminous woodland details surrounding the main subject. Keep the original subjects, actions and spatial relationships recognizable. Follow the requested composition and integrate the magical details around those subjects. Scene description: ",
+  space: "Outer-space setting: keep the main subject fully recognizable on the surface of an alien moon or planet, with a large ringed planet, distant stars and colorful nebulae clearly visible in the sky. Preserve the described subjects, actions and spatial relationships, and follow the requested composition. Scene description: ",
 };
 export function applyImageStyle(prompt: string, style: Presentation["style"]): string {
   const direction = directions[style];
   const scene = style === "oil-painting" ? oilMediumScene(prompt) : prompt;
-  const prefixed = direction && !scene.startsWith(direction) ? direction + scene : scene;
+  // Setting accents follow the requested scene so the seasonal
+  // instructions do not become the main subject. Other presets keep their order.
+  const prefixed = style === "tet" || style === "spring" || style === "summer"
+    ? (scene.endsWith(direction) ? scene : [scene, direction].filter(Boolean).join("\n\n"))
+    : (direction && !scene.startsWith(direction) ? direction + scene : scene);
   // Repeat the visual medium after the scene without reintroducing conflicting labels.
   const submitted = style === "oil-painting" && !prefixed.endsWith(OIL_PAINTING_FINISH)
     ? prefixed + OIL_PAINTING_FINISH : prefixed;

@@ -39,7 +39,19 @@ prompt ví dụ. Trước cùng một call M2M100, các cụm áp dụng đượ
 sau dịch yêu cầu mỗi mã còn đúng1 lần rồi khôi phục English. Có kiểm tra ranh giới
 Unicode/NFC, ưu tiên cụm dài và phân biệt từ sáo đứng riêng với động tác thổi sáo.
 Nhóm hiện có: trâu/cưỡi trâu, thổi sáo, ruộng lúa, bướm phát sáng, màu phát sáng,
-nền đêm và xích lô/đạp xích lô (revision visual-terms-v2); cụm phủ định được bảo vệ khi có thuật ngữ cảnh áp dụng. Giới hạn64 cụm
+nền đêm và xích lô/đạp xích lô. **CONFIRMED 11/12/2026**, revision `visual-terms-v5`
+bổ sung Santa Claus, tuần lộc/đàn tuần lộc và cách cưỡi, rùa, bay giữa trời và
+thả quà xuống. Sau khi job thật dịch “một trái dâu” thành “a bride”, bảo vệ thêm
+cụm quả/trái dâu và số lượng “một”: `one berry`; dâu tây chín đỏ là `one ripe red
+strawberry`, dâu tằm là `mulberry`. Không suy diễn từ “dâu” đứng riêng hoặc đổi
+“cô dâu” thành quả. Một lượt kiểm thử local vẫn dịch thành “Created by one
+berry”: đủ token nhưng đổi vai trò quả thành tác giả. Với mô tả được hiểu trọn
+vẹn chỉ gồm một quả dâu (có thể có tiền tố yêu cầu tạo ảnh và “ở giữa khung hình”),
+sau kiểm tra token, dựng câu mô tả chủ thể từ các cụm đã bảo vệ: `An image of one
+berry.` hoặc `An image of one ripe red strawberry centered in the frame.`. Không
+rút gọn mô tả có thêm mệnh đề, hành động, chủ thể, phủ định, chữ trong ảnh hoặc
+chi tiết chưa biết; giữ bản dịch đầy đủ của những mô tả đó. Vẫn chỉ một call dịch.
+Cụm phủ định được bảo vệ khi có thuật ngữ cảnh áp dụng. Giới hạn64 cụm
 được bảo vệ/request là giới hạn ứng dụng để chặn phình dữ liệu, không phải giới
 hạn của nhà cung cấp. Prompt không khớp nhóm cảnh giữ luồng provider nguyên văn.
 
@@ -54,6 +66,41 @@ promptTranslation hiện có để đối chiếu; không thêm schema/collectio
 ngoài glossary, câu mơ hồ và khả năng model giữ mã vẫn cần đối chiếu thật. Input
 có mã dài hơn có thể tăng usage dù số call không tăng. Các ảnh/job cũ không tự
 tạo lại; muốn kiểm tra bản sửa phải chủ động tạo intent mới.
+
+**CONFIRMED 12/12/2026 — `visual-terms-v6`:** theo đối chiếu các ca ảnh thật
+04/05/07/09/10, bảo vệ thêm cụm `nơ bạc` → `silver ribbon bow`, `chậu mai vàng`
+→ `a pot of yellow apricot blossoms` (giữ `one` khi có `một`), `gạc phân nhánh`
+→ `branching antlers`; cùng các cụm rõ nghĩa về cưỡi một tuần lộc, góc rộng,
+nhà nhỏ/bên lối đi/toàn bộ nhà và lối đi/sân vắng người, cận cảnh một hộp xanh,
+hai quả táo và tham chiếu táo xanh bên trái/táo đỏ bên phải, một chìa khóa đồng,
+ánh sáng kỳ ảo dịu. Không ánh xạ từ mơ hồ đứng riêng `bạc`, `mai`, `gạc`, `đồng`.
+Giữ nguyên preset, model, luồng tham chiếu và các prompt/ảnh đã lưu. Đây vẫn là
+bảo vệ cụm từ, không bảo đảm hình ảnh đúng số lượng hoặc toàn bộ bản dịch đúng;
+ca Santa/chìa bị nhân đôi phải tiếp tục chấm trên ảnh thật.
+
+**CONFIRMED cùng ngày — `visual-terms-v7`:** sau lượt kiểm tra lại ca04,
+M2M100 đặt `has branching antlers` sau mệnh đề Santa cưỡi tuần lộc, còn ảnh có
+gạc trên đầu Santa. Bảo vệ liền cụm `cưỡi trên lưng một con tuần lộc có gạc
+phân nhánh` → `riding on the back of one reindeer with branching antlers` để
+không tách quan hệ động tác–con vật–gạc. Đây là sửa dịch, chưa phải bằng chứng
+ảnh thật đạt; không tự gửi thêm lượt kiểm tra sau lần đã được phép.
+
+**CONFIRMED cùng ngày — `visual-terms-v8`:** ca09 kiểm tra lại đã giữ hai quả và
+vị trí trái/phải, nhưng M2M100 dịch `lá thu mờ ở hậu cảnh` thành `Blade blurred
+in the background`. Bảo vệ cụm này thành `blurred autumn leaves in the background`.
+Không thay preset; không coi bảo vệ chữ là bằng chứng màu quả trong ảnh đã đạt.
+
+**CONFIRMED 12/12/2026 — `visual-terms-v9`:** điều tra ca05 không có raw response
+lịch sử của lần bị chặn, nên chưa biết mã nào đã mất ở lần đó. Một lần dịch
+riêng v8 giữ đủ cả6 mã nhưng dịch `cạnh cửa` thành `side door`. Khóa liền cụm
+`một chậu mai vàng cạnh cửa` và `thấy toàn bộ ngôi nhà và lối đi`, giữ nguyên
+kiểm tra đủ/đúng/một lần mọi mã. Thêm chẩn đoán nội bộ chỉ gồm chỉ số mã thiếu,
+lặp, số mã ngoài danh sách và cờ mã chưa phục hồi; HTTP vẫn chỉ trả code/message
+an toàn. Log không có prompt, mã tạm hoặc raw response. Ca04 khóa cả cụm bay
+trên trời cùng đàn tuần lộc và hành động thả hộp quà xuống. Không sửa preset
+hoặc câu gốc, không thêm người/đổi số lượng, không retry AI hoặc vá mã mất bằng
+cách nối cụm thiếu vào cuối prompt. Mô phỏng replay phản hồi dịch quan sát mới
+và các ca cố tình bỏ mã được ghi nhãn riêng, không coi là phản hồi lịch sử đã mất.
 
 ## Hồ sơ và avatar — 04/11/2026 (CONFIRMED)
 
@@ -96,7 +143,24 @@ tiếp, thay phần hoãn các control này trong tài liệu cũ.
 - `POST /api/v1/generations` nhận `{prompt, aspectRatio?, style?}`. Tỷ lệ:
   `auto` (mặc định), `1:1`, `16:9`, `9:16`, `4:3`, `3:4`. Chủ đề/phong cách:
   `none` (mặc định), `watercolor`, `cinematic`, `photographic`, `illustration`, `anime`,
-  `oil-painting`, `3d`, `comic`. **CONFIRMED 07/11/2026:** chủ dự án bổ sung Sơn dầu,
+  `oil-painting`, `3d`, `comic`, `winter`, `christmas`, `tet`, `spring`, `summer`,
+  `autumn`, `fairytale`, `space`. **CONFIRMED 11/12/2026:** một bộ chọn Phong cách
+  gồm 16 thẻ và radio `none`, chỉ chọn một giá trị. Tám lựa chọn theo mùa/lễ hội/bối cảnh
+  được gửi trong `style`; frontend giữ nguyên prompt người dùng. Backend thêm chỉ dẫn
+  tiếng Anh vào `submittedPrompt` đúng một lần, sau dịch và trước kiểm tra độ dài/quota.
+  Record cũ và payload không có style tiếp tục dùng mặc định hiện có.
+  Preset Tết đặt mô tả sau dịch trước chỉ dẫn trang trí, giữ chủ thể/số lượng/góc
+  nhìn theo mô tả. Chỉ thêm người khi được yêu cầu; cảnh ngoại thất dùng chậu
+  mai/đào và vài món trang trí nhỏ quanh cửa. Không tự áp bố cục chân dung hoặc
+  sum họp. Bản dịch lịch sử có thể lệch nghĩa; đổi preset không sửa job đã lưu.
+  Preset Mùa xuân cũng đặt mô tả trước chỉ dẫn; thêm màu sắc/ánh sáng mùa xuân,
+  chỉ dùng hoa/lá nếu phù hợp địa điểm. Giữ cảnh bay trên trời và cách cưỡi theo
+  mô tả. Thẻ minh họa chỉ chọn `style`, không được gửi như ảnh tham chiếu.
+  **CONFIRMED 11/12/2026:** sau ca quả dâu/Mùa hè lúc21:57:44, Mùa hè cũng đặt
+  mô tả trước chỉ dẫn; chỉ thêm ánh nắng ấm và màu mùa hè, giữ chủ thể rõ và
+  chiếm trọng tâm cùng số lượng/hành động/góc nhìn. Bỏ chỉ dẫn áp cây xanh/trời
+  xanh thành một phong cảnh khi mô tả không yêu cầu. Không sửa prompt job cũ.
+  **Lịch sử CONFIRMED 07/11/2026:** chủ dự án bổ sung Sơn dầu,
   3D, Truyện tranh và chuyển bộ chọn xuống dưới ô mô tả: 8 thẻ có ảnh minh họa,
   desktop 4 cột × 2 hàng, mobile 2 cột; `none` là radio riêng. Ảnh thẻ là reference/demo,
   không phải kết quả prompt. Chọn thẻ không gọi API; style vẫn đi trong payload hiện có,
