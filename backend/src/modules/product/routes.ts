@@ -52,6 +52,7 @@ export function imageDto(image: ImageDocument) {
     format: image.format,
     bytes: image.bytes,
     isFavorite: image.isFavorite,
+    model3d: modelState(image).status,
     contentUrl: "/api/v1/images/" + image._id + "/content",
     downloadUrl: "/api/v1/images/" + image._id + "/download",
   };

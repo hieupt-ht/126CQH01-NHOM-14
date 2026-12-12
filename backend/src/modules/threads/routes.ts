@@ -9,6 +9,7 @@ import { findContinuationImage } from "../generations/continuation.js";
 import { cursorFor, jobDto, objectId, pageQuery } from "../product/http-helpers.js";
 import { forkTitle } from "./title.js";
 import type { VideoExperiment } from "../video/video.js";
+import { modelState } from "../model3d/model3d.js";
 
 const notFound = () => new AppError(404, "NOT_FOUND", "Không tìm thấy cuộc tạo ảnh.");
 
@@ -91,15 +92,13 @@ export function createThreadRouter(
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit + 1);
     const page = jobs.slice(0, limit);
-    const available = new Set(
-      (
-        await ImageModel.find({
-          _id: { $in: page.map((job) => job.imageId).filter(Boolean) },
-          userId,
-          deletedAt: null,
-        }).select("_id")
-      ).map((image) => String(image._id)),
-    );
+    const images = await ImageModel.find({
+      _id: { $in: page.map((job) => job.imageId).filter(Boolean) },
+      userId,
+      deletedAt: null,
+    }).select("_id model3d");
+    const available = new Set(images.map((image) => String(image._id)));
+    const models = new Map(images.map((image) => [String(image._id), modelState(image).status]));
     const visible = new Set([String(thread._id)]);
     // Motion videos hang off their source image; without the video feature every list is empty.
     const videosByImage = videos ? await videos.listForImages(String(userId), [...available]) : new Map();
@@ -109,6 +108,7 @@ export function createThreadRouter(
         items: page.map((job) => ({
           ...jobDto(job, visible),
           imageDeleted: Boolean(job.imageId && !available.has(String(job.imageId))),
+          model3d: models.get(String(job.imageId)) ?? "none",
           videos: job.imageId ? videosByImage.get(String(job.imageId)) ?? [] : [],
         })),
         nextCursor: cursorFor(jobs, limit),
