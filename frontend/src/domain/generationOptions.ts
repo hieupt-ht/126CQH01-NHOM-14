@@ -16,6 +16,14 @@ export const styleOptions = [
   { value: "oil-painting", label: "Sơn dầu" },
   { value: "3d", label: "3D" },
   { value: "comic", label: "Truyện tranh" },
+  { value: "winter", label: "Mùa đông" },
+  { value: "christmas", label: "Giáng sinh" },
+  { value: "tet", label: "Tết Việt Nam" },
+  { value: "spring", label: "Mùa xuân" },
+  { value: "summer", label: "Mùa hè" },
+  { value: "autumn", label: "Mùa thu" },
+  { value: "fairytale", label: "Cổ tích" },
+  { value: "space", label: "Vũ trụ" },
 ] as const;
 export type AspectRatio = typeof aspectOptions[number]["value"];
 export type ImageStyle = typeof styleOptions[number]["value"];

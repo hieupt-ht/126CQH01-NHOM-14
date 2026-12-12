@@ -19,6 +19,7 @@ import {
 } from "../../src/models/index.js";
 import { GenerationService } from "../../src/modules/generations/service.js";
 import { CloudflarePromptTranslator } from "../../src/providers/prompt-translation.js";
+import { PROMPT_TERM_REVISION } from "../../src/providers/prompt-terms.js";
 import { AppError } from "../../src/errors/app-error.js";
 import {
   StorageRegistry,
@@ -592,7 +593,7 @@ test(
       await meaningService.accept(actualCooldownUser._id, "meaning-request-key-1", meaningPrompt);
       assert.equal(meaningCalls, 2);
       assert.equal(meaningful!.originalPrompt, meaningPrompt);
-      assert.equal((meaningful!.settings.promptTranslation as { revision: string }).revision, "visual-terms-v2");
+      assert.equal((meaningful!.settings.promptTranslation as { revision: string }).revision, PROMPT_TERM_REVISION);
       assert.equal((meaningful!.settings.promptTranslation as { model: string }).model, "@cf/meta/m2m100-1.2b");
       await meaningService.runOnce(); assert.equal(meaningInferences, 1);
       assert.equal((await GenerationModel.findById(meaningful!._id))!.status, "succeeded");

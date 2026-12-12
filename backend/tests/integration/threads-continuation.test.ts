@@ -20,6 +20,7 @@ import { normalizeReferenceImage } from "../../src/modules/generations/reference
 import { AppError } from "../../src/errors/app-error.js";
 import { digest, type ImageStorage } from "../../src/storage/storage.js";
 import type { ImageProvider } from "../../src/providers/cloudflare.js";
+import { CloudflarePromptTranslator } from "../../src/providers/prompt-translation.js";
 
 const TEXT_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 const REFERENCE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
@@ -35,7 +36,9 @@ test("thread continuation image", { timeout: 180000 }, async (t) => {
     const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: "#224466" } }).png().toBuffer();
     const objects = new Map<string, Buffer>();
     const state = {
-      openReads: 0, failRead: false, failProvider: false, providerImageCounts: [] as number[],
+      openReads: 0, failRead: false, failProvider: false, providerImageCounts: [] as number[], providerPrompts: [] as string[],
+      providerReferenceDigests: [] as string[][],
+      nextOutput: null as Buffer | null,
       onRead: null as null | (() => Promise<void>),
     };
     const storage: ImageStorage = {
@@ -56,10 +59,14 @@ test("thread continuation image", { timeout: 180000 }, async (t) => {
       async delete(object) { objects.delete(object.key); },
     };
     const provider: ImageProvider = {
-      async generate(_prompt, referenceImages) {
+      async generate(prompt, referenceImages) {
         state.providerImageCounts.push(referenceImages?.length ?? 0);
+        state.providerPrompts.push(prompt);
+        state.providerReferenceDigests.push((referenceImages ?? []).map(digest));
         if (state.failProvider) throw new AppError(502, "PROVIDER_REJECTED", "Synthetic provider rejection.");
-        return png;
+        const output = state.nextOutput ?? png;
+        state.nextOutput = null;
+        return output;
       },
     };
     const service = new GenerationService(provider, storage, { userLimit: 20, appLimit: 100, cooldownMs: 0, checkpointDir: join(temp, "checkpoints") });
@@ -76,7 +83,7 @@ test("thread continuation image", { timeout: 180000 }, async (t) => {
     }));
     async function reset() {
       await Promise.all([UserModel, ThreadModel, GenerationModel, DailyUsageModel, ImageModel].map((model) => model.deleteMany({})));
-      Object.assign(state, { openReads: 0, failRead: false, failProvider: false, providerImageCounts: [], onRead: null });
+      Object.assign(state, { openReads: 0, failRead: false, failProvider: false, providerImageCounts: [], providerPrompts: [], providerReferenceDigests: [], nextOutput: null, onRead: null });
     }
     async function finish(job: { _id: Types.ObjectId } | null) {
       assert.ok(job);
@@ -115,6 +122,95 @@ test("thread continuation image", { timeout: 180000 }, async (t) => {
       assert.ok(second.referenceImage);
       assert.equal((await finish(second)).status, "succeeded");
       assert.deepEqual(state.providerImageCounts, [0, 1]);
+    });
+
+    await t.test("Santa in New thread never inherits the same user's old turtle image; continuing its thread does", async () => {
+      await reset();
+      const user = await newUser();
+      const original = "tạo cho tôi ảnh ông già noel đang cưỡi bầy tuần lộc bay giữa trời rồi phát quà rơi xuống";
+      const expected = "Santa Claus riding a herd of reindeer flying in the open sky then dropping gifts downward";
+      const translator = new CloudflarePromptTranslator("test", "test", async (_url, options) => {
+        const terms = JSON.parse(String(options?.body)).text.match(/FLUXTERM[A-F0-9]{8}X\d+END/g) ?? [];
+        assert.equal(terms.length, 4);
+        return new Response(JSON.stringify({ result: {
+          translated_text: `${terms[0]} ${terms[1]} ${terms[2]} then ${terms[3]}`,
+        } }));
+      });
+      const guardedService = new GenerationService(provider, storage,
+        { userLimit: 20, appLimit: 100, cooldownMs: 0, checkpointDir: join(temp, "checkpoints") },
+        undefined, true, translator, true);
+      const oldTurtle = await finish(await guardedService.accept(user._id, nextKey(), "A turtle indoors."));
+      assert.equal(oldTurtle.status, "succeeded");
+      for (const style of ["none", "spring"] as const) {
+        const readsBefore = state.openReads;
+        const fresh = await guardedService.accept(user._id, nextKey(), original,
+          { style, aspectRatio: "auto" }, undefined, undefined, null);
+        assert.ok(fresh);
+        assert.notEqual(String(fresh.threadId), String(oldTurtle.threadId));
+        assert.equal(fresh.continuedFromImageId, null);
+        assert.equal(fresh.referenceImage, null);
+        assert.equal(fresh.referenceImages?.length ?? 0, 0);
+        assert.equal(fresh.model, TEXT_MODEL);
+        assert.equal(state.openReads, readsBefore);
+        assert.ok(fresh.submittedPrompt.startsWith(expected));
+        assert.doesNotMatch(fresh.submittedPrompt, /turtle|tortoise|sleigh|FLUXTERM/i);
+        assert.equal((await finish(fresh)).status, "succeeded");
+        assert.equal(state.providerPrompts.at(-1), fresh.submittedPrompt);
+        assert.equal(state.providerImageCounts.at(-1), 0);
+      }
+      const continued = await guardedService.accept(user._id, nextKey(), original,
+        { style: "spring", aspectRatio: "auto" }, undefined, undefined, oldTurtle.threadId);
+      assert.ok(continued);
+      assert.equal(String(continued.continuedFromImageId), String(oldTurtle.imageId));
+      assert.equal(continued.model, REFERENCE_MODEL);
+      assert.ok(continued.referenceImage);
+      assert.equal((await finish(continued)).status, "succeeded");
+      assert.equal(state.providerImageCounts.at(-1), 1);
+      assert.deepEqual(state.providerImageCounts, [0, 0, 0, 1]);
+    });
+
+    await t.test("reported berry request in New is text-only; same-thread edit receives exactly its previous image", async () => {
+      await reset();
+      const user = await newUser();
+      const original = "tạo cho tôi bức ảnh trái dâu";
+      const translator = new CloudflarePromptTranslator("test", "test", async (_url, options) => {
+        const masked = JSON.parse(String(options?.body)).text;
+        const terms = masked.match(/FLUXTERM[A-F0-9]{8}X\d+END/g) ?? [];
+        assert.equal(terms.length, 1);
+        return new Response(JSON.stringify({ result: { translated_text: `Create a photo of ${terms[0]}` } }));
+      });
+      const guardedService = new GenerationService(provider, storage,
+        { userLimit: 20, appLimit: 100, cooldownMs: 0, checkpointDir: join(temp, "checkpoints") },
+        undefined, true, translator, true);
+      // Synthetic image fixture: no live baby image or local user's data is used.
+      const priorBytes = await sharp({ create: { width: 64, height: 64, channels: 3, background: "#aa3344" } }).png().toBuffer();
+      state.nextOutput = priorBytes;
+      const prior = await finish(await guardedService.accept(user._id, nextKey(), "A baby with many red berries."));
+      const readsBefore = state.openReads;
+      const fresh = await guardedService.accept(user._id, nextKey(), original,
+        { style: "summer", aspectRatio: "auto" }, undefined, undefined, null);
+      assert.ok(fresh);
+      assert.notEqual(String(fresh.threadId), String(prior.threadId));
+      assert.equal(fresh.model, TEXT_MODEL);
+      assert.equal(fresh.continuedFromImageId, null);
+      assert.equal(fresh.referenceImage, null);
+      assert.equal(fresh.referenceImages?.length ?? 0, 0);
+      assert.equal(state.openReads, readsBefore);
+      assert.ok(fresh.submittedPrompt.startsWith("Create a photo of berry\n\nSummer atmosphere:"));
+      assert.doesNotMatch(fresh.submittedPrompt, /baby|child|picking|harvest/i);
+      await finish(fresh);
+      assert.deepEqual(state.providerReferenceDigests.at(-1), []);
+
+      const continued = await guardedService.accept(user._id, nextKey(), original,
+        { style: "summer", aspectRatio: "auto" }, undefined, undefined, prior.threadId);
+      assert.ok(continued);
+      assert.equal(continued.model, REFERENCE_MODEL);
+      assert.equal(String(continued.continuedFromImageId), String(prior.imageId));
+      assert.equal(continued.submittedPrompt, fresh.submittedPrompt);
+      await finish(continued);
+      const normalizedPrior = await normalizeReferenceImage(priorBytes, "image/png", digest(priorBytes));
+      assert.deepEqual(state.providerReferenceDigests.at(-1), [digest(normalizedPrior.bytes)]);
+      assert.deepEqual(state.providerImageCounts, [0, 0, 1]);
     });
 
     await t.test("skips failed jobs and deleted images", async () => {

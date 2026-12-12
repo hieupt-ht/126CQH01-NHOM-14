@@ -83,6 +83,8 @@ export default function PromptEditor({
     const pickerPanel = panel.current;
     if (!host || !pickerPanel) return;
     const viewport = window.visualViewport;
+    const chat = host.closest<HTMLElement>(".chat-create__main");
+    const chatComposer = host.closest<HTMLElement>(".chat-create__composer");
     const viewportEdges = () => ({
       top: Math.max(viewport?.offsetTop ?? 0, document.querySelector(".studio-topbar")?.getBoundingClientRect().bottom ?? 0) + 12,
       bottom: (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) - 12,
@@ -90,13 +92,25 @@ export default function PromptEditor({
     const fitPanel = () => {
       const edges = viewportEdges();
       const otherHeight = host.getBoundingClientRect().height - pickerPanel.getBoundingClientRect().height;
-      // Reserve space for the prompt and toolbar; scroll only the choices when needed.
-      const height = Math.min(pickerPanel.scrollHeight + 2, Math.max(160, edges.bottom - edges.top - otherHeight));
+      let availableHeight = edges.bottom - edges.top;
+      if (chat && chatComposer) {
+        const chatBox = chat.getBoundingClientRect();
+        const headerBottom = chat.querySelector(".chat-create__header")?.getBoundingClientRect().bottom ?? chatBox.top;
+        const composerChrome = chatComposer.getBoundingClientRect().height - host.getBoundingClientRect().height;
+        // The chat clips its children. Budget within that container, keeping its
+        // header, composer padding, prompt and wrapping toolbar outside the list.
+        availableHeight = Math.min(edges.bottom, chatBox.bottom - chat.clientTop) -
+          Math.max(edges.top, headerBottom) - composerChrome;
+      }
+      const height = Math.min(pickerPanel.scrollHeight + 2, Math.max(0, availableHeight - otherHeight));
       const maxHeight = `${Math.floor(height)}px`;
       if (pickerPanel.style.maxHeight !== maxHeight) pickerPanel.style.maxHeight = maxHeight;
     };
     const revealComposer = () => {
       fitPanel();
+      // A fixed-height chat has its own scrolling timeline; moving the page
+      // cannot reveal a composer clipped by that chat's bottom edge.
+      if (chat) return;
       const box = host.getBoundingClientRect();
       const edges = viewportEdges();
       if (box.top < edges.top || box.bottom > edges.bottom) {
@@ -107,6 +121,7 @@ export default function PromptEditor({
     const frame = requestAnimationFrame(revealComposer);
     const observer = new ResizeObserver(fitPanel);
     observer.observe(host);
+    if (chat) observer.observe(chat);
     window.addEventListener("resize", revealComposer);
     viewport?.addEventListener("resize", revealComposer);
     const outside = (event: PointerEvent) => {
@@ -211,7 +226,8 @@ export default function PromptEditor({
         <button type="button" className="studio-button studio-button--subtle create-example-button" disabled={!canAttachImage || referenceImage.length >= maxImages} onClick={() => imageInput.current?.click()}><Icon name="image" size={15} />Đính kèm</button>
         <button ref={styleTrigger} type="button" className="studio-button studio-button--subtle create-example-button" disabled={locked}
           aria-expanded={picker === "style"} aria-controls="create-style-popover" onClick={() => setPicker(picker === "style" ? null : "style")}>
-          <Icon name="image" size={15} />Phong cách<Icon name="chevron" size={13} />
+          {style === "none" ? <Icon name="image" size={15} /> : <StyleArtwork style={style} />}
+          Phong cách{style !== "none" && <span>{styleOptions.find(option => option.value === style)?.label}</span>}<Icon name="chevron" size={13} />
         </button>
         <button ref={ratioTrigger} type="button" className="studio-button studio-button--subtle create-example-button" disabled={locked}
           aria-expanded={picker === "ratio"} aria-controls="create-ratio-popover" onClick={() => setPicker(picker === "ratio" ? null : "ratio")}>

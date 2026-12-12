@@ -8,10 +8,19 @@ import anime from "../../assets/styles/anime-reference.png";
 import oil from "../../assets/styles/oil-painting-reference.png";
 import threeD from "../../assets/styles/3d-reference.png";
 import comic from "../../assets/styles/comic-reference.png";
+import winter from "../../assets/themes/winter-reference.png";
+import christmas from "../../assets/themes/christmas-reference.png";
+import tet from "../../assets/themes/tet-reference.png";
+import spring from "../../assets/themes/spring-reference.png";
+import summer from "../../assets/themes/summer-reference.png";
+import autumn from "../../assets/themes/autumn-reference.png";
+import fairytale from "../../assets/themes/fairytale-reference.png";
+import space from "../../assets/themes/space-reference.png";
 import "./StylePicker.css";
 
 const images: Record<Exclude<ImageStyle, "none">, string> = {
   watercolor, cinematic, photographic, illustration, anime, "oil-painting": oil, "3d": threeD, comic,
+  winter, christmas, tet, spring, summer, autumn, fairytale, space,
 };
 
 export function StyleArtwork({ style }: { style: Exclude<ImageStyle, "none"> }) {
