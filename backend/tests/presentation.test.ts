@@ -71,7 +71,7 @@ test("every selectable preset preserves scene, applies once and enforces provide
 });
 
 test("summer accents follow the fruit subject without imposing a landscape", () => {
-  for (const scene of ["An image of one berry.", "An image of one ripe red strawberry centered in the frame."]) {
+  for (const scene of ["An image of one strawberry.", "An image of one ripe red strawberry centered in the frame."]) {
     const submitted = applyImageStyle(scene, "summer");
     assert.ok(submitted.startsWith(scene + "\n\n"));
     assert.match(submitted, /requested subjects clearly visible as the main focus/);

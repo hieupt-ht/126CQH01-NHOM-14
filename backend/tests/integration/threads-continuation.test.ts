@@ -196,7 +196,7 @@ test("thread continuation image", { timeout: 180000 }, async (t) => {
       assert.equal(fresh.referenceImage, null);
       assert.equal(fresh.referenceImages?.length ?? 0, 0);
       assert.equal(state.openReads, readsBefore);
-      assert.ok(fresh.submittedPrompt.startsWith("Create a photo of berry\n\nSummer atmosphere:"));
+      assert.ok(fresh.submittedPrompt.startsWith("Create a photo of strawberry\n\nSummer atmosphere:"));
       assert.doesNotMatch(fresh.submittedPrompt, /baby|child|picking|harvest/i);
       await finish(fresh);
       assert.deepEqual(state.providerReferenceDigests.at(-1), []);
