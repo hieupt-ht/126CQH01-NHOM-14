@@ -92,11 +92,11 @@ test("twelve owner acceptance cases preserve prompt semantics and reference prov
     let omitTerm: number | null = null;
     const translator = new CloudflarePromptTranslator("test", "test", async (_url, options) => {
       translationCalls++;
-      const masked = JSON.parse(String(options?.body)).text;
+      const masked = JSON.parse(String(options?.body)).messages[1].content;
       const tokens = masked.match(/FLUXTERM[A-F0-9]{8}X\d+END/g) ?? [];
       assert.equal(tokens.length, fixture.tokenCount);
       const output = fixture.mockTranslation(tokens);
-      return new Response(JSON.stringify({ result: { translated_text: omitTerm === null ? output : output.replace(tokens[omitTerm], "") } }));
+      return new Response(JSON.stringify({ result: { response: omitTerm === null ? output : output.replace(tokens[omitTerm], "") } }));
     });
     const dispatches: { prompt: string; references: string[]; model: string }[] = [];
     const outputs = new Map<number, Buffer>();
