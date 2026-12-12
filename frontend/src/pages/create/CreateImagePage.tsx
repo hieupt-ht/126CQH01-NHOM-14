@@ -5,6 +5,7 @@ import Icon from "../../components/ui/Icon";
 import PromptEditor from "../../components/create/PromptEditor";
 import ThreadSidebar from "../../components/create/ThreadSidebar";
 import ThreadTimeline from "../../components/create/ThreadTimeline";
+import ModelDialog from "../../components/model3d/ModelDialog";
 import MotionComposer, { type MotionSource } from "../../components/create/MotionComposer";
 import type { VideoSummary } from "../../services/videos";
 import { validatePrompt } from "../../domain/prompt";
@@ -90,6 +91,7 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
   const [posting, setPosting] = useState(false);
   const [forkingId, setForkingId] = useState<string | null>(null);
   const [motionSource, setMotionSource] = useState<MotionSource | null>(null);
+  const [modelImageId, setModelImageId] = useState<string | null>(null);
   const [threadsHidden, setThreadsHidden] = usePersistentFlag("flux.threads.hidden", false);
   const [usageRefreshKey, setUsageRefreshKey] = useState(0);
   const usage = useResource<UsageRecord>("/usage/me", usageRefreshKey);
@@ -352,7 +354,7 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
           ) : (
             <ThreadTimeline key={threadId ?? "new"} entries={timeline.entries} thread={timeline.thread}
               hasOlder={timeline.hasOlder} loadOlder={timeline.loadOlder} onFork={(id) => { void fork(id); }}
-              forkingId={forkingId} onMotion={(imageId, sourcePrompt) => setMotionSource({ imageId, prompt: sourcePrompt })} seedImage={timeline.seedImage} seedDeleted={timeline.seedDeleted}
+              forkingId={forkingId} onMotion={(imageId, sourcePrompt) => setMotionSource({ imageId, prompt: sourcePrompt })} onModel={setModelImageId} seedImage={timeline.seedImage} seedDeleted={timeline.seedDeleted}
               empty={
                 <div className="chat-state">
                   <Icon name="wand" size={20} />
@@ -397,6 +399,7 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
           </div>
         </section>
       </div>
+      {modelImageId && <ModelDialog imageId={modelImageId} onClose={() => setModelImageId(null)} />}
     </DashboardLayout>
   );
 }

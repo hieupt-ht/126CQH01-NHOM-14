@@ -31,10 +31,11 @@ const timeFormat = new Intl.DateTimeFormat("vi-VN", {
 });
 const secondsFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 
-export default function TimelineEntry({ job, onFork, onMotion, forking }: {
+export default function TimelineEntry({ job, onFork, onMotion, onModel, forking }: {
   job: GenerationRecord;
   onFork(generationId: string): void;
   onMotion?(imageId: string, prompt: string): void;
+  onModel?(imageId: string): void;
   forking: boolean;
 }) {
   const imageUrl = job.imageId ? "/api/v1/images/" + encodeURIComponent(job.imageId) : "";
@@ -101,6 +102,11 @@ export default function TimelineEntry({ job, onFork, onMotion, forking }: {
             {onMotion && (
               <button type="button" className="studio-button studio-button--subtle" onClick={() => onMotion(job.imageId!, job.prompt)}>
                 <Icon name="sparkles" size={14} />Tạo ảnh động
+              </button>
+            )}
+            {onModel && (
+              <button type="button" className="studio-button studio-button--subtle" onClick={() => onModel(job.imageId!)}>
+                <Icon name="image" size={14} />Tạo 3D
               </button>
             )}
           </div>
