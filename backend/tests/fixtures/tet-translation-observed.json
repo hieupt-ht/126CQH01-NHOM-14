@@ -1,0 +1,7 @@
+{
+  "source": "Sanitized shape of an observed M2M100 translation (visual-terms-v9); temporary nonce replaced with ABCDEF12. No account, job, image or request identifiers. Not the unavailable historical rejected response.",
+  "original": "Góc rộng của một ngôi nhà nhỏ bên lối đi. Thấy toàn bộ ngôi nhà và lối đi. Một chậu mai vàng cạnh cửa, sân vắng người.",
+  "masked": "FLUXTERMABCDEF12X0END của FLUXTERMABCDEF12X1END FLUXTERMABCDEF12X2END. FLUXTERMABCDEF12X3END. FLUXTERMABCDEF12X4END, FLUXTERMABCDEF12X5END.",
+  "rawTranslated": "FLUXTERMABCDEF12X0END of FLUXTERMABCDEF12X1END FLUXTERMABCDEF12X2END. FLUXTERMABCDEF12X3END. FLUXTERMABCDEF12X4END, FLUXTERMABCDEF12X5END.",
+  "restored": "a wide view of one small house beside a footpath. the entire house and footpath are visible. one pot of yellow apricot blossoms beside the door, an empty courtyard without people."
+}

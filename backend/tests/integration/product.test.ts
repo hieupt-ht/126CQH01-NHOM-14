@@ -19,6 +19,7 @@ import {
 } from "../../src/models/index.js";
 import { GenerationService } from "../../src/modules/generations/service.js";
 import { CloudflarePromptTranslator } from "../../src/providers/prompt-translation.js";
+import { PROMPT_TERM_REVISION } from "../../src/providers/prompt-terms.js";
 import { AppError } from "../../src/errors/app-error.js";
 import {
   StorageRegistry,
@@ -462,12 +463,12 @@ test(
         true,
         new CloudflarePromptTranslator("test-account", "test-token", async (_url, init) => {
             translationCalls++;
-            const prompt = JSON.parse(String(init?.body)).text as string;
+            const prompt = JSON.parse(String(init?.body)).messages[1].content as string;
             if (prompt.includes("lỗi dịch"))
               return new Response("Translation failed safely.", { status: 503 });
             // Reproduce the real provider dropping the trailing watercolor clause.
             return new Response(JSON.stringify({ success: true, result: {
-              translated_text: "A house beside an apple tree, a person walking a dog.",
+              response: "A house beside an apple tree, a person walking a dog.",
             } }));
         }),
         true,
@@ -573,9 +574,9 @@ test(
       } }, storage, { userLimit: 5, appLimit: 20, cooldownMs: 0, checkpointDir: temp }, undefined, true,
       new CloudflarePromptTranslator("test-account", "test-token", async (_url, init) => {
         meaningCalls++;
-        const markers = JSON.parse(String(init?.body)).text.match(/FLUXTERM[A-F0-9]{8}X\d+END/g);
+        const markers = JSON.parse(String(init?.body)).messages[1].content.match(/FLUXTERM[A-F0-9]{8}X\d+END/g);
         assert.equal(markers.length, expectCyclo ? 1 : 3);
-        return new Response(JSON.stringify({ success: true, result: { translated_text: omitMeaning
+        return new Response(JSON.stringify({ success: true, result: { response: omitMeaning
           ? (expectCyclo ? "A monkey walking on a chain." : "A boy riding a beetle and blasting.")
           : (expectCyclo ? `One monkey is ${markers[0]}.` : `A boy is ${markers[0]} in Vietnam, ${markers[1]} in one ${markers[2]}.`) } }));
       }), true);
@@ -592,8 +593,8 @@ test(
       await meaningService.accept(actualCooldownUser._id, "meaning-request-key-1", meaningPrompt);
       assert.equal(meaningCalls, 2);
       assert.equal(meaningful!.originalPrompt, meaningPrompt);
-      assert.equal((meaningful!.settings.promptTranslation as { revision: string }).revision, "visual-terms-v2");
-      assert.equal((meaningful!.settings.promptTranslation as { model: string }).model, "@cf/meta/m2m100-1.2b");
+      assert.equal((meaningful!.settings.promptTranslation as { revision: string }).revision, PROMPT_TERM_REVISION);
+      assert.equal((meaningful!.settings.promptTranslation as { model: string }).model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
       await meaningService.runOnce(); assert.equal(meaningInferences, 1);
       assert.equal((await GenerationModel.findById(meaningful!._id))!.status, "succeeded");
 

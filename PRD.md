@@ -119,6 +119,7 @@ Layout gồm điều hướng, tên người dùng và đăng xuất. Loading, c
 ### 4.1. Tương tác tại trang tạo ảnh
 
 - Người dùng chỉ cần nhập một đoạn văn; không phải chia chủ thể, hành động, phong cách.
+- **CONFIRMED — 11/12/2026:** trang Tạo ảnh dùng một bộ chọn Phong cách có 16 thẻ ảnh, gồm tám phong cách cũ và Mùa đông, Giáng sinh, Tết Việt Nam, Mùa xuân, Mùa hè, Mùa thu, Cổ tích, Vũ trụ. Chỉ chọn một giá trị `style`, hoặc Theo mô tả của tôi (`none`). Nút hiển thị tên và ảnh đã chọn. Mô tả người dùng giữ nguyên khi chọn/đổi/bỏ. Backend thêm chỉ dẫn tương ứng vào `submittedPrompt` trước kiểm tra độ dài và nhận job. Ảnh minh họa là ví dụ đặc trưng, bố cục tuân theo mô tả.
 - Placeholder đưa ví dụ; hướng dẫn chỉ mang tính hỗ trợ.
 - Hiển thị số ký tự và lỗi vượt giới hạn trước khi gửi; backend vẫn kiểm tra lại.
 - Chỉ nút “Tạo ảnh” hoặc Enter trong ô mô tả mới gửi yêu cầu; Shift+Enter xuống dòng. Không tự gọi AI khi đang gõ.

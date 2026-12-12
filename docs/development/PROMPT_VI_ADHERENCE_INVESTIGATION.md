@@ -1,5 +1,10 @@
 # Vietnamese Prompt Adherence — Investigation and Local Opt-in
 
+> **12/12/2026:** model dịch đổi từ `@cf/meta/m2m100-1.2b` sang `@cf/meta/llama-3.3-70b-instruct-fp8-fast`
+> vì M2M100 dịch "trái dâu" thành "bride" trên production. Thử trực tiếp 6 câu: M2M100 sai "trái dâu"
+> và "quả bơ/trái na"; Llama 3.1 8B làm mất mã bảo vệ từ ở 1 câu; Llama 3.3 70B đúng, trừ "trái na"
+> (thành pomegranate). Đây là mẫu nhỏ, chưa phải đánh giá chất lượng. Các mô tả M2M100 bên dưới là lịch sử.
+
 Date: 2026-11-03  
 Status: prototype; disabled by default, local opt-in applied on 2026-11-04.
 
