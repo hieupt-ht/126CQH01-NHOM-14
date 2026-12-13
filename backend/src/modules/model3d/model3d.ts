@@ -57,10 +57,19 @@ export function trellisGenerator(token: string): ModelGenerator {
   };
 }
 
-function safeError(error: unknown): string {
+/** Only the numbers are taken from the provider text; the rest of it is never shown. */
+function quotaDetail(message: string): string {
+  const seconds = /\((\d+)s requested vs\. (\d+)s left\)/i.exec(message);
+  const wait = /try again in (\d+):(\d{2}):\d{2}/i.exec(message);
+  const day = /try again in \d+ days?/i.test(message);
+  return (seconds ? ` Cần ${seconds[1]} giây GPU, còn ${seconds[2]} giây.` : "") +
+    (wait && !day ? ` Thử lại sau ${Number(wait[1])} giờ ${Number(wait[2])} phút.` : " Vui lòng thử lại sau.");
+}
+
+export function safeError(error: unknown): string {
   const message = error instanceof Error ? error.message : typeof error === "object" ? JSON.stringify(error) : String(error);
   if (/quota|exceeded|too many|rate.limit|GPU duration/i.test(message))
-    return "Hugging Face báo hết lượt GPU. Vui lòng thử lại sau.";
+    return "Hugging Face báo hết lượt GPU." + quotaDetail(message);
   if (/too large/i.test(message)) return "Mô hình tạo ra quá lớn để lưu.";
   return "Không nhận được mô hình từ Hugging Face. Lượt GPU có thể đã bị trừ.";
 }
