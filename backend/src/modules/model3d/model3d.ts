@@ -38,7 +38,8 @@ export function trellisGenerator(token: string): ModelGenerator {
       const prepared = await client.predict("/preprocess_image", { image: new Blob([new Uint8Array(bytes)], { type: mime }) });
       const result = await client.predict("/generate_and_extract_glb", {
         image: (prepared.data as unknown[])[0], multiimages: [], seed: Math.floor(Math.random() * 2 ** 31),
-        mesh_simplify: 0.95, texture_size: 1024,
+        // Retain more geometry and texture detail while keeping GLBs suitable for mobile.
+        mesh_simplify: 0.90, texture_size: 1536,
       });
       const file = (result.data as ({ url?: unknown } | undefined)[])[2];
       const url = new URL(String(file?.url));
