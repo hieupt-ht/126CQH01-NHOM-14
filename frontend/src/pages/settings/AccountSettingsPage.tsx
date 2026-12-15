@@ -1,3 +1,4 @@
+import { useLanguage } from "../../services/language";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import Icon from "../../components/ui/Icon";
@@ -71,6 +72,7 @@ function UsageLimitsCard({
   usage?: UsageData;
   loading?: boolean;
 }) {
+  const { t } = useLanguage();
   return (
     <section
       className="settings-card usage-limits-card"
@@ -119,6 +121,7 @@ function UsageLimitsCard({
 }
 
 export default function AccountSettingsPage() {
+  const { t } = useLanguage();
   const [profile, setProfile] = useState<AccountProfile>(previewProfile);
   const [displayName, setDisplayName] = useState(
     previewProfile.displayName ?? "",
@@ -233,7 +236,6 @@ export default function AccountSettingsPage() {
       onSearch={() => undefined}
       favoritesOnly={false}
       onFavorites={() => undefined}
-      onCompose={() => undefined}
       activeItem="settings"
       showSearch={false}
       profileRefreshKey={profileRefreshKey}
@@ -242,8 +244,8 @@ export default function AccountSettingsPage() {
         <header className="settings-header">
           <div>
             <span className="section-eyebrow">CÀI ĐẶT TÀI KHOẢN</span>
-            <h1>Cài đặt tài khoản</h1>
-            <p>Quản lý thông tin hồ sơ và theo dõi hạn mức sử dụng của bạn.</p>
+            <h1>{t("Cài đặt tài khoản", "Account settings")}</h1>
+            <p>{t("Quản lý thông tin hồ sơ và theo dõi hạn mức sử dụng của bạn.", "Manage your profile and track your usage limits.")}</p>
           </div>
         </header>
 
@@ -259,7 +261,7 @@ export default function AccountSettingsPage() {
             <div className="settings-card__heading">
               <div>
                 <span className="section-eyebrow">HỒ SƠ</span>
-                <h2 id="profile-card-title">Thông tin cá nhân</h2>
+                <h2 id="profile-card-title">{t("Thông tin cá nhân", "Personal information")}</h2>
               </div>
               <span className="settings-card__icon" aria-hidden="true">
                 <Icon name="settings" size={17} />
@@ -271,7 +273,7 @@ export default function AccountSettingsPage() {
 
             <div className="settings-preview-note" role="note">
               <Icon name="info" size={16} />
-              <p>Thông tin được lấy từ tài khoản đang đăng nhập.</p>
+              <p>{t("Thông tin được lấy từ tài khoản đang đăng nhập.", "This information comes from your signed-in account.")}</p>
             </div>
 
             {account.loading && !profile.displayName ? <ProfileSkeleton /> : <>
@@ -316,7 +318,7 @@ export default function AccountSettingsPage() {
 
             <form className="settings-form" onSubmit={handleSubmit} noValidate>
               <div className="settings-field">
-                <label htmlFor="settings-display-name">Tên hiển thị</label>
+                <label htmlFor="settings-display-name">{t("Tên hiển thị", "Display name")}</label>
                 <div
                   className={`settings-field__control ${visibleValidationError ? "settings-field__control--invalid" : ""}`}
                 >
