@@ -9,7 +9,7 @@ import mongoose, { Types } from "mongoose";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import { createApp } from "../../src/app.js";
 import { createDeclaredIndexes, ImageModel } from "../../src/models/index.js";
-import { isGlb, ModelService, safeError } from "../../src/modules/model3d/model3d.js";
+import { chainGenerators, isGlb, ModelService, safeError, stabilityGenerator } from "../../src/modules/model3d/model3d.js";
 import { StorageRegistry, type ImageStorage } from "../../src/storage/storage.js";
 
 function glb() {
@@ -30,6 +30,37 @@ test("quota errors show the seconds and waiting time Hugging Face reported", () 
     "Hugging Face báo hết lượt GPU. Cần 120 giây GPU, còn 80 giây. Thử lại sau 23 giờ 59 phút.",
   );
   assert.equal(safeError(new Error("You have exceeded your ZeroGPU quota")), "Hugging Face báo hết lượt GPU. Vui lòng thử lại sau.");
+});
+
+test("backup generator runs only after the first one failed", async () => {
+  const order: string[] = [];
+  const bad = async () => { order.push("hf"); throw new Error("You have exceeded your ZeroGPU quota"); };
+  const good = async () => { order.push("stability"); return glb(); };
+  const ok = chainGenerators([bad, good])!;
+  assert.equal(isGlb(await ok(Buffer.from("x"), "image/png")), true);
+  assert.deepEqual(order, ["hf", "stability"]);
+  order.length = 0;
+  const first = chainGenerators([good, bad])!;
+  await first(Buffer.from("x"), "image/png");
+  assert.deepEqual(order, ["stability"]);
+  const failing = chainGenerators([bad, async () => { throw new Error("stability status 402"); }])!;
+  await assert.rejects(failing(Buffer.from("x"), "image/png"), (error: Error) =>
+    safeError(error).includes("hết lượt GPU") && safeError(error).includes("dự phòng"));
+  assert.equal(chainGenerators([]), undefined);
+});
+
+test("Stability generator sends the key as a header and keeps provider text out of errors", async () => {
+  let seen: { url: string; auth: string | null } | undefined;
+  const reply = (status: number, body: BodyInit) => (async (url: URL | RequestInfo, init?: RequestInit) => {
+    seen = { url: String(url), auth: new Headers(init?.headers).get("authorization") };
+    return new Response(body, { status });
+  }) as typeof fetch;
+  const model = await stabilityGenerator("sk-test", reply(200, new Uint8Array(glb())))(Buffer.from("x"), "image/png");
+  assert.equal(isGlb(model), true);
+  assert.equal(seen?.url, "https://api.stability.ai/v2beta/3d/stable-fast-3d");
+  assert.equal(seen?.auth, "Bearer sk-test");
+  await assert.rejects(stabilityGenerator("sk-test", reply(402, "secret provider text"))(Buffer.from("x"), "image/png"),
+    (error: Error) => error.message === "stability status 402");
 });
 
 test("3D model: owner scoped generation, file and AR share link", { timeout: 240000 }, async () => {
