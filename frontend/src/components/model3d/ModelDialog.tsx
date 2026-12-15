@@ -82,7 +82,7 @@ export default function ModelDialog({ imageId, onState, onClose }: {
     {model && !processing && <>
       {!hasModel && <p className="model-dialog__hint">Ảnh được gửi tới Hugging Face (máy chủ công cộng) để dựng 3D, dùng chung hạn mức GPU với ảnh động. Ảnh một vật thể, nền đơn giản cho kết quả tốt nhất.</p>}
       <div className="model-dialog__actions">
-        {hasModel && <button type="button" className="studio-button studio-button--primary" disabled={busy} onClick={() => void showInRoom()}>Xem trong phòng</button>}
+        {hasModel && <button type="button" className="studio-button studio-button--primary" disabled={busy} onClick={() => void showInRoom()}>Mở trên điện thoại</button>}
         <button type="button" className={"studio-button " + (hasModel ? "studio-button--subtle" : "studio-button--primary")} disabled={busy} onClick={() => void generate()}>
           <Icon name="sparkles" size={16} />{hasModel ? "Tạo lại (tốn thêm lượt GPU)" : "Tạo mô hình 3D"}
         </button>
@@ -92,7 +92,7 @@ export default function ModelDialog({ imageId, onState, onClose }: {
     {share && <section className="model-dialog__share" aria-label="Mã QR xem trong phòng">
       <img src={share.qr} width={240} height={240} alt="Mã QR mở mô hình trên điện thoại" />
       <div>
-        <p>Dùng điện thoại Android quét mã này rồi bấm <strong>Đặt vào phòng của bạn</strong>.</p>
+        <p>Quét mã bằng điện thoại để xem 3D. Chọn đặt vào phòng nếu máy hỗ trợ AR, hoặc xem qua camera bằng ảnh mốc.</p>
         <p className="model-dialog__hint">Liên kết hết hạn lúc {new Date(share.expiresAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}. Ai có liên kết đều xem được mô hình này.</p>
         <a className="model-dialog__link" href={share.url} target="_blank" rel="noreferrer">{share.url}</a>
       </div>
