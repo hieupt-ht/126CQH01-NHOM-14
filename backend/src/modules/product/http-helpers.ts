@@ -1,3 +1,4 @@
+import { legacyTranslatedScene } from "../generations/presentation.js";
 import { Types } from "mongoose";
 import { z } from "zod";
 import { AppError } from "../../errors/app-error.js";
@@ -75,10 +76,18 @@ export async function visibleThreadIdsOf(userId: Types.ObjectId, jobs: Generatio
   return new Set(threads.map((thread) => String(thread._id)));
 }
 
+export function englishPrompt(job: Pick<GenerationDocument, "settings" | "submittedPrompt">) {
+  const text = job.settings.promptEnglish;
+  if (typeof text === "string") return text;
+  if (job.settings.promptTranslation) return legacyTranslatedScene(job.submittedPrompt, job.settings.style) || undefined;
+  return undefined;
+}
+
 export function jobDto(job: GenerationDocument, visibleThreadIds: Set<string> = new Set()) {
   return {
     id: String(job._id),
     prompt: job.originalPrompt,
+    promptEnglish: englishPrompt(job),
     aspectRatio: job.settings.aspectRatio ?? "auto",
     style: job.settings.style ?? "none",
     usedReferenceImage: Boolean(job.referenceImage || job.referenceImages?.length),

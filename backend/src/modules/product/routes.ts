@@ -1,3 +1,4 @@
+import type { GenerationDocument } from "../../models/generation.model.js";
 import { Router, raw, type Response } from "express";
 import { AvatarService, MAX_AVATAR_BYTES } from "../profile/avatar.js";
 import { avatarUrl } from "../profile/dto.js";
@@ -26,7 +27,7 @@ import type { StorageRegistry } from "../../storage/storage.js";
 import { digest } from "../../storage/storage.js";
 import { MAX_REFERENCE_IMAGE_BYTES, normalizeReferenceImage } from "../generations/reference-image.js";
 import { createThreadRouter } from "../threads/routes.js";
-import { cursorFor, jobDto, objectId, pageQuery, visibleThreadIdsOf } from "./http-helpers.js";
+import { cursorFor, englishPrompt, jobDto, objectId, pageQuery, visibleThreadIdsOf } from "./http-helpers.js";
 
 import type { VideoExperiment } from "../video/video.js";
 import { modelState, type ModelService } from "../model3d/model3d.js";
@@ -43,6 +44,14 @@ export type ProductDependencies = {
 };
 function normalizeImageSearch(value: string): string {
   return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/\s+/g, " ").trim();
+}
+
+function translatedImageTitle(image: ImageDocument, job: Pick<GenerationDocument, "originalPrompt" | "submittedPrompt" | "settings"> | null | undefined) {
+  // Only translate titles generated from the prompt. Keep titles chosen by the owner.
+  if (job && image.title === job.originalPrompt.trim().slice(0, 80)) {
+    return englishPrompt(job)?.trim().slice(0, 80);
+  }
+  return undefined;
 }
 
 export function imageDto(image: ImageDocument) {
@@ -352,14 +361,15 @@ export function createProductRouter(
     const jobs = await GenerationModel.find({
       _id: { $in: page.map((image) => image.generationId) },
       userId: owner(response),
-    }).select("_id model");
-    const models = new Map(jobs.map((job) => [String(job._id), job.model]));
+    }).select("_id model originalPrompt submittedPrompt settings");
+    const jobsById = new Map(jobs.map((job) => [String(job._id), job]));
     response.json({
       success: true,
       data: {
         items: page.map((image) => ({
           ...imageDto(image),
-          model: models.get(String(image.generationId)) ?? "",
+          model: jobsById.get(String(image.generationId))?.model ?? "",
+          titleEnglish: translatedImageTitle(image, jobsById.get(String(image.generationId))),
         })),
         nextCursor: cursorFor(images, limit),
       },
@@ -375,7 +385,9 @@ export function createProductRouter(
       success: true,
       data: {
         ...imageDto(image),
+        titleEnglish: translatedImageTitle(image, job),
         prompt: job?.originalPrompt ?? "",
+        promptEnglish: job ? englishPrompt(job) : undefined,
         model: job?.model ?? "",
       },
     });

@@ -4,6 +4,7 @@ import type { GenerationRecord, Page } from "./resources";
 export type ThreadRecord = {
   id: string;
   title: string;
+  titleEnglish?: string;
   createdAt: string;
   lastActivityAt: string;
   activeGenerationId: string | null;

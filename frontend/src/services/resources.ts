@@ -4,6 +4,7 @@ export type ImageRecord = {
   id: string;
   generationId: string;
   title: string;
+  titleEnglish?: string;
   createdAt: string;
   width: number;
   height: number;
@@ -11,7 +12,9 @@ export type ImageRecord = {
   bytes: number;
   contentUrl: string;
   downloadUrl: string;
+  isFavorite: boolean;
   prompt?: string;
+  promptEnglish?: string;
   model?: string;
   model3d?: import("./models3d").ModelState["status"];
 };
@@ -21,6 +24,7 @@ export type GenerationRecord = {
   style?: import("../domain/generationOptions").ImageStyle;
   id: string;
   prompt: string;
+  promptEnglish?: string;
   status:
     | "queued"
     | "processing"
@@ -59,13 +63,14 @@ export type StatsRecord = {
   jobsByStatus: { _id: string; count: number }[];
 };
 export type Page<T> = { items: T[]; nextCursor: string | null };
-export function useResource<T>(path: string, refreshKey = 0) {
-  const [result, setResult] = useState<{ path: string; data: T | null; error: string; loading: boolean }>({
+export function useResource<T>(path: string | null, refreshKey = 0) {
+  const [result, setResult] = useState<{ path: string | null; data: T | null; error: string; loading: boolean }>({
     path, data: null, error: "", loading: true,
   });
   const [revision, setRevision] = useState(0);
   const reload = useCallback(() => setRevision((value) => value + 1), []);
   useEffect(() => {
+    if (path === null) return;
     const controller = new AbortController();
     setResult((current) => ({ path, data: current.path === path ? current.data : null, error: "", loading: true }));
     api<T>(path, { signal: controller.signal })
@@ -80,5 +85,5 @@ export function useResource<T>(path: string, refreshKey = 0) {
       });
     return () => controller.abort();
   }, [path, revision, refreshKey]);
-  return result.path === path ? { ...result, reload } : { data: null, error: "", loading: true, reload };
+  return path === null ? { data: null, error: "", loading: false, reload } : result.path === path ? { ...result, reload } : { data: null, error: "", loading: true, reload };
 }
