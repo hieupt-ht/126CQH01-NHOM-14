@@ -58,6 +58,42 @@ export function trellisGenerator(token: string): ModelGenerator {
   };
 }
 
+const STABILITY_URL = "https://api.stability.ai/v2beta/3d/stable-fast-3d";
+const FALLBACK_FAILED = "[fallback failed]";
+
+/** Stable Fast 3D returns the binary GLB directly. Provider text is never kept, only the status code. */
+export function stabilityGenerator(apiKey: string, fetcher: typeof fetch = fetch): ModelGenerator {
+  return async (bytes, mime) => {
+    const form = new FormData();
+    form.set("image", new Blob([new Uint8Array(bytes)], { type: mime }), "image." + (mime.split("/")[1] || "png"));
+    const response = await fetcher(STABILITY_URL, {
+      method: "POST", body: form, redirect: "error", signal: AbortSignal.timeout(120_000),
+      headers: { Authorization: "Bearer " + apiKey, Accept: "model/gltf-binary" },
+    });
+    if (!response.ok) throw new Error("stability status " + response.status);
+    const declared = Number(response.headers.get("content-length") ?? 0);
+    if (declared > MAX_MODEL_BYTES) throw new Error("model too large");
+    const body = Buffer.from(await response.arrayBuffer());
+    if (body.length > MAX_MODEL_BYTES) throw new Error("model too large");
+    return body;
+  };
+}
+
+/** Tries each generator in order. The next one runs only after the previous one failed. */
+export function chainGenerators(generators: ModelGenerator[]): ModelGenerator | undefined {
+  if (generators.length === 0) return undefined;
+  if (generators.length === 1) return generators[0];
+  return async (bytes, mime) => {
+    let first: unknown;
+    for (const generate of generators) {
+      try { return await generate(bytes, mime); }
+      catch (error) { first ??= error; }
+    }
+    const message = first instanceof Error ? first.message : typeof first === "object" ? JSON.stringify(first) : String(first);
+    throw new Error(message + " " + FALLBACK_FAILED);
+  };
+}
+
 /** Only the numbers are taken from the provider text; the rest of it is never shown. */
 function quotaDetail(message: string): string {
   const seconds = /\((\d+)s requested vs\. (\d+)s left\)/i.exec(message);
@@ -69,10 +105,11 @@ function quotaDetail(message: string): string {
 
 export function safeError(error: unknown): string {
   const message = error instanceof Error ? error.message : typeof error === "object" ? JSON.stringify(error) : String(error);
+  const backup = message.includes(FALLBACK_FAILED) ? " Dịch vụ dự phòng (Stability) cũng không dùng được." : "";
   if (/quota|exceeded|too many|rate.limit|GPU duration/i.test(message))
-    return "Hugging Face báo hết lượt GPU." + quotaDetail(message);
+    return "Hugging Face báo hết lượt GPU." + quotaDetail(message) + backup;
   if (/too large/i.test(message)) return "Mô hình tạo ra quá lớn để lưu.";
-  return "Không nhận được mô hình từ Hugging Face. Lượt GPU có thể đã bị trừ.";
+  return "Không nhận được mô hình từ Hugging Face. Lượt GPU có thể đã bị trừ." + backup;
 }
 
 export type ModelState = { status: "none" | "processing" | "succeeded" | "failed"; bytes: number; message: string | null };
