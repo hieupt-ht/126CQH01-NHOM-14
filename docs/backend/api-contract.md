@@ -154,3 +154,11 @@ Các error code theo contract hiện có cần giữ nhất quán: `INVALID_PROM
 - **CONFIRMED (01/11/2026):** `/api/v1`; HS256 JWT in HttpOnly cookie with MongoDB session revocation; FLUX/Cloudflare; Cloudinary authenticated storage; private API delivery; five collections; one prompt → one image and all PRD lifecycle/idempotency/quota/ownership/history invariants.
 - **PROPOSAL:** exact-origin CORS, origin checks plus synchronizer CSRF token; production JWT signing-key rotation and key identifiers; `IMAGE_STORAGE_DIR` local default; `GET /images/:id/content`; default cursor limit 20/max 50.
 - **OPEN QUESTION:** exact cookie/CORS/CSRF deployment details and JWT signing-key rotation; quota values, prompt/title constraints, file size/dimension ceiling; persistent production storage/backup and retention/purge policy.
+
+## Ảnh đối chiếu cho mô hình 3D
+
+`GET /images/:id/model/input-preview` yêu cầu phiên đăng nhập và chủ sở hữu ảnh.
+Trả WebP riêng tư của ảnh đã qua bước tiền xử lý TRELLIS, dùng để đối chiếu
+với ảnh gốc và GLB. Trả `404` khi ảnh không thuộc tài khoản, đã xóa, hoặc
+lần dựng chưa có ảnh xem trước. Đường dẫn chia sẻ AR chỉ phục vụ GLB.
+Việc mở ảnh xem trước đọc file đã lưu và không gọi GPU.

@@ -118,6 +118,17 @@ export function createProductRouter(
     const service = models();
     await sendModel(response, await service.open(await ownedImage(request.params.id, response)));
   });
+  router.get("/images/:id/model/input-preview", async (request, response) => {
+    const service = models();
+    const file = await service.openPreview(await ownedImage(request.params.id, response));
+    response.set({
+      "Content-Type": "image/webp",
+      "Content-Length": String(file.size),
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    await pipeline(file.stream, response).catch(() => { if (!response.destroyed) response.destroy(); });
+  });
   router.post("/images/:id/model/share", async (request, response) => {
     const service = models();
     parseInput(z.object({}).strict(), request.body);
