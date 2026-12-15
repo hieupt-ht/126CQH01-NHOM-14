@@ -41,6 +41,10 @@ export type ProductDependencies = {
   userLimit?: number;
   appLimit?: number;
 };
+function normalizeImageSearch(value: string): string {
+  return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/\s+/g, " ").trim();
+}
+
 export function imageDto(image: ImageDocument) {
   return {
     id: String(image._id),
@@ -51,7 +55,7 @@ export function imageDto(image: ImageDocument) {
     height: image.height,
     format: image.format,
     bytes: image.bytes,
-    isFavorite: image.isFavorite,
+    isFavorite: image.isFavorite === true,
     model3d: modelState(image).status,
     contentUrl: "/api/v1/images/" + image._id + "/content",
     downloadUrl: "/api/v1/images/" + image._id + "/download",
@@ -308,14 +312,42 @@ export function createProductRouter(
     });
   });
   router.get("/images", async (request, response) => {
-    const { limit, filter } = pageQuery(request.query);
-    const images = await ImageModel.find({
-      userId: owner(response),
-      deletedAt: null,
-      ...filter,
-    })
-      .sort({ createdAt: -1, _id: -1 })
-      .limit(limit + 1);
+    const { search, favorite, ...paging } = parseInput(z.object({
+      search: z.string().trim().max(120).optional(),
+      favorite: z.literal("true").optional(),
+      cursor: z.string().optional(),
+      limit: z.string().optional(),
+    }).strict(), request.query);
+    const { limit, filter } = pageQuery(paging);
+    const userId = owner(response);
+    const scope = { userId, deletedAt: null, ...(favorite ? { isFavorite: true } : {}) };
+    const sort = { createdAt: -1, _id: -1 } as const;
+    const searchText = normalizeImageSearch(search ?? "");
+    const images: ImageDocument[] = [];
+    if (!searchText) {
+      images.push(...await ImageModel.find({ ...scope, ...filter }).sort(sort).limit(limit + 1));
+    } else {
+      // Match existing images without backfilling records or interpreting input as a regex.
+      const batchSize = 100;
+      let after = filter;
+      while (images.length <= limit) {
+        const batch = await ImageModel.find({ ...scope, ...after }).sort(sort).limit(batchSize);
+        const jobs = await GenerationModel.find({ userId, _id: { $in: batch.map(image => image.generationId) } })
+          .select("_id originalPrompt").lean();
+        const prompts = new Map(jobs.map(job => [String(job._id), normalizeImageSearch(job.originalPrompt)]));
+        for (const image of batch) {
+          const prompt = prompts.get(String(image.generationId)) ?? "";
+          if (normalizeImageSearch(image.title).includes(searchText) || prompt.includes(searchText)) images.push(image);
+          if (images.length > limit) break;
+        }
+        if (batch.length < batchSize) break;
+        const last = batch[batch.length - 1];
+        after = { $or: [
+          { createdAt: { $lt: last.createdAt } },
+          { createdAt: last.createdAt, _id: { $lt: last._id } },
+        ] };
+      }
+    }
     const page = images.slice(0, limit);
     const jobs = await GenerationModel.find({
       _id: { $in: page.map((image) => image.generationId) },
@@ -350,7 +382,10 @@ export function createProductRouter(
   });
   router.patch("/images/:id", async (request, response) => {
     const input = parseInput(
-      z.object({ title: z.string().trim().min(1).max(120) }).strict(),
+      z.object({
+        title: z.string().trim().min(1).max(120).optional(),
+        isFavorite: z.boolean().optional(),
+      }).strict().refine(value => value.title !== undefined || value.isFavorite !== undefined),
       request.body,
     );
     const image = await ImageModel.findOneAndUpdate(
