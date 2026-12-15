@@ -12,7 +12,7 @@ const activity = (thread: ThreadRecord) => {
  * the list (hidden, or on a page not loaded yet) is a root, and so is any thread on a broken
  * `forkedFrom` loop. `latest` is the newest activity in the subtree; siblings sort by it, newest first.
  */
-export function buildThreadTree(threads: ThreadRecord[]): ThreadNode[] {
+export function buildThreadTree(threads: ThreadRecord[], pinned: ReadonlySet<string> = new Set()): ThreadNode[] {
   const byId = new Map(threads.map((thread) => [thread.id, thread]));
   const parentOf = (thread: ThreadRecord) => {
     const parentId = thread.forkedFrom?.threadId;
@@ -30,7 +30,7 @@ export function buildThreadTree(threads: ThreadRecord[]): ThreadNode[] {
   const roots: ThreadNode[] = [];
   for (const thread of threads) {
     const node = nodes.get(thread.id)!;
-    const parentId = onLoop(thread) ? null : parentOf(thread);
+    const parentId = pinned.has(thread.id) || onLoop(thread) ? null : parentOf(thread);
     if (parentId) nodes.get(parentId)!.children.push(node); else roots.push(node);
   }
   const settle = (node: ThreadNode): number => {
