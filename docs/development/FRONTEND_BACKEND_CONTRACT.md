@@ -325,7 +325,7 @@ The existing endpoints retain Issue #1/PRD semantics under the confirmed `/api/v
 | Method | Endpoint | Scope |
 |---|---|---|
 | POST | `/api/v1/auth/register` | P0 |
-| POST | `/api/v1/auth/login` | P0 |
+| POST | `/api/v1/auth/login` | P0. Trả `welcome: true` đúng một lần cho tài khoản mới để mở Khám phá FLUX Studio tại Tổng quan. |
 | POST | `/api/v1/auth/logout` | P0 |
 | GET | `/api/v1/auth/me` | P0 |
 | GET | `/api/v1/auth/csrf` | P0 cookie-CSRF bootstrap |

@@ -1,3 +1,4 @@
+import { LanguageProvider } from "./services/language";
 import ArPage from "./pages/ar/ArPage";
 import SessionGate from "./components/auth/SessionGate";
 import DashboardPage from "./pages/dashboard/DashboardPage";
@@ -44,7 +45,7 @@ function NotFoundPage() {
       onSearch={() => undefined}
       favoritesOnly={false}
       onFavorites={() => undefined}
-      onCompose={() => window.location.assign("/app/create")}
+
       showSearch={false}
     >
       <section className="detail-state" aria-labelledby="not-found-title">
@@ -59,6 +60,10 @@ function NotFoundPage() {
 }
 
 export default function App() {
+  return <LanguageProvider><ProtectedRoutes /></LanguageProvider>;
+}
+
+function ProtectedRoutes() {
   const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
   const protectedRoute =
     pathname === "/" || pathname === "/app" || pathname.startsWith("/app/");

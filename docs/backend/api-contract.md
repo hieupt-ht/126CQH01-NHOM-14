@@ -77,7 +77,7 @@ Không trả stack trace, hash mật khẩu, provider secret, storage credential
 | Method / endpoint | Auth | Request | Thành công | Lỗi chính | Consumer |
 |---|---|---|---|---|---|
 | `POST /auth/register` | Public + Origin check + rate limit | `{ "displayName": "Linh", "email": "linh@example.test", "password": "..." }` | `201` `{ user: { id, displayName, email, createdAt } }`; không tự đăng nhập | `400 VALIDATION_ERROR`, `409 EMAIL_IN_USE`, `429 RATE_LIMITED` | RegisterPage |
-| `POST /auth/login` | Public + Origin check + rate limit | `{ "email": "linh@example.test", "password": "..." }` | `200` `{ user: { id, displayName, email } }` + session cookie | `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS`, `429 RATE_LIMITED` | LoginPage |
+| `POST /auth/login` | Public + Origin check + rate limit | `{ "email": "linh@example.test", "password": "..." }` | `200` `{ user: { id, displayName, email }, csrfToken, welcome }` + session cookie | `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS`, `429 RATE_LIMITED` | LoginPage |
 | `POST /auth/logout` | Session | Không body | `204`; revoke session và expire cookie | `401 UNAUTHENTICATED` | App shell / logout |
 | `GET /auth/me` | Session | — | `200` `{ user: { id, displayName, email, createdAt } }` | `401 UNAUTHENTICATED` | Layout, Settings |
 

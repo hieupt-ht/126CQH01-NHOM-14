@@ -5,23 +5,25 @@ import ArtworkMotion from "../../components/ui/ArtworkMotion";
 import ThemeToggle from "../../components/ui/ThemeToggle";
 import loginArtwork from "../../assets/auth/login-aurora.png";
 import "./LoginPage.css";
-import { api } from "../../services/api";
+import { api, ApiError } from "../../services/api";
+import { useLanguage } from "../../services/language";
 import { UI_PREVIEW } from "../../services/uiPreview";
 
 type LoginValues = { email: string; password: string };
 type LoginErrors = Partial<Record<keyof LoginValues, string>>;
 
-function validateLogin(values: LoginValues): LoginErrors {
+function validateLogin(values: LoginValues, t: ReturnType<typeof useLanguage>["t"]): LoginErrors {
   const errors: LoginErrors = {};
   if (!values.email.trim())
-    errors.email = "Vui lòng nhập địa chỉ email của bạn.";
+    errors.email = t("Vui lòng nhập địa chỉ email.", "Enter your email address.");
   else if (!/^\S+@\S+\.\S+$/.test(values.email.trim()))
-    errors.email = "Địa chỉ email chưa đúng định dạng.";
-  if (!values.password) errors.password = "Vui lòng nhập mật khẩu.";
+    errors.email = t("Địa chỉ email chưa đúng định dạng.", "Enter a valid email address.");
+  if (!values.password) errors.password = t("Vui lòng nhập mật khẩu.", "Enter your password.");
   return errors;
 }
 
 export default function LoginPage() {
+  const { english, t } = useLanguage();
   const [values, setValues] = useState<LoginValues>({
     email: "",
     password: "",
@@ -35,11 +37,11 @@ export default function LoginPage() {
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = "Đăng nhập — FLUX STUDIO";
+    document.title = english ? "Sign in — FLUX STUDIO" : "Đăng nhập — FLUX STUDIO";
     return () => {
       document.title = previousTitle;
     };
-  }, []);
+  }, [english]);
 
   const updateField = (field: keyof LoginValues, value: string) => {
     setValues((current) => ({ ...current, [field]: value }));
@@ -49,7 +51,7 @@ export default function LoginPage() {
 
   const submitLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const nextErrors = validateLogin(values);
+    const nextErrors = validateLogin(values, t);
     setErrors(nextErrors);
     setFeedback("");
     if (nextErrors.email) {
@@ -64,14 +66,18 @@ export default function LoginPage() {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      await api("/auth/login", {
+      const result = await api<{ welcome?: boolean }>("/auth/login", {
         method: "POST",
         body: JSON.stringify(values),
       });
-      window.location.assign("/app");
+      window.location.assign(result.welcome ? "/app?welcome=1" : "/app");
     } catch (error) {
       setFeedback(
-        error instanceof Error ? error.message : "Không thể đăng nhập.",
+        english
+          ? error instanceof ApiError && error.code === "INVALID_CREDENTIALS"
+            ? "Incorrect email address or password."
+            : "Could not sign in. Please try again."
+          : error instanceof Error ? error.message : "Không thể đăng nhập.",
       );
     } finally {
       setIsSubmitting(false);
@@ -79,9 +85,9 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="login-page">
+    <main className="login-page login-page--compact-copy">
       <a className="login-skip-link" href="#login-form">
-        Chuyển đến form đăng nhập
+        {t("Chuyển đến form đăng nhập", "Skip to sign-in form")}
       </a>
 
       <section
@@ -100,41 +106,15 @@ export default function LoginPage() {
         <div className="login-showcase__brand">
           <Brand href="/" />
         </div>
-        <span className="login-showcase__edition">THE MIDNIGHT COLLECTION</span>
-
         <div className="login-showcase__story">
-          <div className="login-showcase__eyebrow">
-            <span />
-            NƠI Ý TƯỞNG BẮT ĐẦU
-          </div>
-          <h1 id="login-showcase-title">
-            Biến ý tưởng
-            <br />
-            thành <span>hiện thực.</span>
-          </h1>
-          <p>
-            Từ một dòng mô tả, mở ra cả một thế giới.
-            <br />
-            Không gian sáng tạo tiếp theo bắt đầu từ bạn.
-          </p>
-          <div className="login-showcase__features">
-            <span>
-              <Icon name="sparkles" size={16} />
-              Tự do sáng tạo
-            </span>
-            <span>
-              <Icon name="image" size={16} />
-              Lưu giữ cảm hứng
-            </span>
-          </div>
+          <h2 id="login-showcase-title">
+            {t("Tạo ảnh từ", "Create images from")} <span>{t("mô tả.", "prompts.")}</span>
+          </h2>
+          <p>{t("Viết ý tưởng, chọn phong cách và lưu ảnh vào thư viện của bạn.", "Describe your idea, choose a style, and save images to your library.")}</p>
         </div>
 
         <div className="login-showcase__footer">
-          <span>
-            <Icon name="sparkles" size={13} />
-            ARTWORK MINH HỌA
-          </span>
-          <span>Một ý tưởng. Vô vàn khả năng.</span>
+          <span>{t("Ảnh minh họa", "Illustration")}</span>
         </div>
       </section>
 
@@ -148,21 +128,12 @@ export default function LoginPage() {
         </div>
 
         <div className="login-card">
-          <div className="login-card__emblem" aria-hidden="true">
-            <Icon name="sparkles" size={26} />
-          </div>
           <header className="login-heading">
-            <span className="login-heading__eyebrow">
-              KHÔNG GIAN SÁNG TẠO CỦA BẠN
-            </span>
-            <h2 id="login-title">
-              Chào mừng
-              <br /> trở lại<span>.</span>
-            </h2>
+            <h1 id="login-title">{t("Đăng nhập", "Sign in")}</h1>
             <p>
               {UI_PREVIEW
-                ? "Xem thử giao diện: nhập email đúng định dạng và mật khẩu bất kỳ để vào Dashboard. Không cần tài khoản thật; không dùng mật khẩu thật."
-                : "Đăng nhập để tiếp tục những ý tưởng còn dang dở."}
+                ? t("Dùng email mẫu và mật khẩu giả để xem thử giao diện.", "Use a sample email and a dummy password to preview the interface.")
+                : t("Tiếp tục tạo ảnh và xem lại tác phẩm đã lưu.", "Keep creating images and revisit your saved work.")}
             </p>
           </header>
 
@@ -173,7 +144,7 @@ export default function LoginPage() {
             noValidate
           >
             <div className="login-field">
-              <label htmlFor="login-email">Địa chỉ email</label>
+              <label htmlFor="login-email">Email</label>
               <div
                 className={`login-field__control ${errors.email ? "login-field__control--invalid" : ""}`}
               >
@@ -189,7 +160,7 @@ export default function LoginPage() {
                   inputMode="email"
                   autoCapitalize="none"
                   spellCheck={false}
-                  placeholder="ban@example.com"
+                  placeholder={t("ban@example.com", "you@example.com")}
                   value={values.email}
                   onChange={(event) => updateField("email", event.target.value)}
                   aria-invalid={Boolean(errors.email)}
@@ -211,7 +182,7 @@ export default function LoginPage() {
             </div>
 
             <div className="login-field">
-              <label htmlFor="login-password">Mật khẩu</label>
+              <label htmlFor="login-password">{t("Mật khẩu", "Password")}</label>
               <div
                 className={`login-field__control ${errors.password ? "login-field__control--invalid" : ""}`}
               >
@@ -224,7 +195,7 @@ export default function LoginPage() {
                   name="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
-                  placeholder="Nhập mật khẩu của bạn"
+                  placeholder={t("Nhập mật khẩu", "Enter your password")}
                   value={values.password}
                   onChange={(event) =>
                     updateField("password", event.target.value)
@@ -238,7 +209,7 @@ export default function LoginPage() {
                   className="login-password-toggle"
                   type="button"
                   onClick={() => setShowPassword((current) => !current)}
-                  aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  aria-label={showPassword ? t("Ẩn mật khẩu", "Hide password") : t("Hiện mật khẩu", "Show password")}
                   aria-pressed={showPassword}
                 >
                   <Icon name={showPassword ? "eye-off" : "eye"} size={18} />
@@ -262,7 +233,7 @@ export default function LoginPage() {
               disabled={isSubmitting}
               aria-busy={isSubmitting}
             >
-              {isSubmitting ? "Đang đăng nhập…" : "Đăng nhập"}
+              {isSubmitting ? t("Đang đăng nhập…", "Signing in…") : t("Đăng nhập", "Sign in")}
               <Icon name="arrow" size={19} />
             </button>
             {feedback && (
@@ -274,26 +245,13 @@ export default function LoginPage() {
           </form>
 
           <div className="login-register">
-            <span>Chưa có tài khoản?</span>
+            <span>{t("Chưa có tài khoản?", "New to FLUX Studio?")}</span>
             <a className="login-register__upcoming" href="/register">
-              Đăng ký
+              {t("Đăng ký", "Create an account")}
             </a>
           </div>
 
-          <div className="login-card__closing">
-            <span />
-            <Icon name="sparkles" size={14} />
-            <span />
-          </div>
-          <p className="login-card__note">
-            Những điều tuyệt vời bắt đầu từ trí tưởng tượng.
-          </p>
         </div>
-
-        <footer className="login-panel__footer">
-          <span>FLUX STUDIO</span>
-          <span>Được tạo nên cho những ý tưởng mới.</span>
-        </footer>
       </section>
     </main>
   );

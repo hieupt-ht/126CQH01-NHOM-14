@@ -16,6 +16,7 @@ export interface User {
   activeGenerationId: Types.ObjectId | null;
   activeGenerationCount: number;
   lastGenerationAt: Date | null;
+  welcomePending?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -31,6 +32,7 @@ const userSchema = new Schema<User>(
     activeGenerationId: { type: Schema.Types.ObjectId, ref: 'Generation', default: null },
     activeGenerationCount: { type: Number, default: 0, min: 0, max: 3 },
     lastGenerationAt: { type: Date, default: null },
+    welcomePending: { type: Boolean },
     avatar: { type: new Schema({
       storage: { type: new Schema({ provider: { type: String, required: true }, accountAlias: String, container: String, key: { type: String, required: true }, version: String, deliveryMode: { type: String, enum: ['private'], required: true } }, { _id: false }), required: true },
       revision: { type: String, required: true, match: /^[a-f0-9]{32}$/ },

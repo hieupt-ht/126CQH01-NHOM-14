@@ -6,7 +6,8 @@ import ThemeToggle from "../../components/ui/ThemeToggle";
 import loginArtwork from "../../assets/auth/login-aurora.png";
 import "./LoginPage.css";
 import "./RegisterPage.css";
-import { api } from "../../services/api";
+import { useLanguage } from "../../services/language";
+import { api, ApiError } from "../../services/api";
 import { UI_PREVIEW } from "../../services/uiPreview";
 
 type RegisterField = "fullName" | "email" | "password" | "confirmPassword";
@@ -20,30 +21,30 @@ const initialValues: RegisterValues = {
   confirmPassword: "",
 };
 
-function validateRegister(values: RegisterValues): RegisterErrors {
+function validateRegister(values: RegisterValues, t: ReturnType<typeof useLanguage>["t"]): RegisterErrors {
   const errors: RegisterErrors = {};
   const fullName = values.fullName.trim();
 
-  if (!fullName) errors.fullName = "Vui lòng nhập họ và tên.";
+  if (!fullName) errors.fullName = t("Vui lòng nhập họ và tên.", "Enter your full name.");
   else if (fullName.length > 80)
-    errors.fullName = "Tên hiển thị tối đa 80 ký tự.";
+    errors.fullName = t("Tên hiển thị tối đa 80 ký tự.", "Your display name can be up to 80 characters.");
 
   if (!values.email.trim())
-    errors.email = "Vui lòng nhập địa chỉ email của bạn.";
+    errors.email = t("Vui lòng nhập địa chỉ email của bạn.", "Enter your email address.");
   else if (!/^\S+@\S+\.\S+$/.test(values.email.trim())) {
-    errors.email = "Địa chỉ email chưa đúng định dạng.";
+    errors.email = t("Địa chỉ email chưa đúng định dạng.", "Enter a valid email address.");
   }
 
-  if (!values.password) errors.password = "Vui lòng tạo mật khẩu.";
+  if (!values.password) errors.password = t("Vui lòng tạo mật khẩu.", "Create a password.");
   else if (values.password.length > 128)
-    errors.password = "Mật khẩu tối đa 128 ký tự.";
+    errors.password = t("Mật khẩu tối đa 128 ký tự.", "Your password can be up to 128 characters.");
   else if (values.password.length < 8)
-    errors.password = "Mật khẩu cần có ít nhất 8 ký tự.";
+    errors.password = t("Mật khẩu cần có ít nhất 8 ký tự.", "Your password must be at least 8 characters.");
 
   if (!values.confirmPassword)
-    errors.confirmPassword = "Vui lòng xác nhận mật khẩu.";
+    errors.confirmPassword = t("Vui lòng xác nhận mật khẩu.", "Confirm your password.");
   else if (values.confirmPassword !== values.password) {
-    errors.confirmPassword = "Mật khẩu xác nhận chưa khớp.";
+    errors.confirmPassword = t("Mật khẩu xác nhận chưa khớp.", "The passwords do not match.");
   }
 
   return errors;
@@ -56,6 +57,7 @@ function firstInvalidField(errors: RegisterErrors): RegisterField | undefined {
 }
 
 export default function RegisterPage() {
+  const { english, t } = useLanguage();
   const [values, setValues] = useState<RegisterValues>(initialValues);
   const [touched, setTouched] = useState<
     Partial<Record<RegisterField, boolean>>
@@ -71,13 +73,13 @@ export default function RegisterPage() {
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = "Đăng ký — FLUX STUDIO";
+    document.title = english ? "Create an account — FLUX STUDIO" : "Đăng ký — FLUX STUDIO";
     return () => {
       document.title = previousTitle;
     };
-  }, []);
+  }, [english]);
 
-  const errors = validateRegister(values);
+  const errors = validateRegister(values, t);
   const isVisibleError = (field: RegisterField) =>
     Boolean(errors[field] && (submitted || touched[field]));
 
@@ -96,7 +98,7 @@ export default function RegisterPage() {
     setSubmitted(true);
     setFeedback("");
 
-    const nextErrors = validateRegister(values);
+    const nextErrors = validateRegister(values, t);
     const invalidField = firstInvalidField(nextErrors);
     if (invalidField) {
       fieldRefs.current[invalidField]?.focus();
@@ -105,7 +107,7 @@ export default function RegisterPage() {
 
     if (isSubmitting) return;
     if (UI_PREVIEW) {
-      setFeedback("Xem thử giao diện: chưa tạo hoặc lưu tài khoản. Bạn có thể sang Đăng nhập để vào Dashboard; không cần tài khoản thật.");
+      setFeedback(t("Xem thử giao diện: chưa tạo hoặc lưu tài khoản. Bạn có thể sang Đăng nhập để vào Dashboard; không cần tài khoản thật.", "This is a preview. You can continue to Sign in using sample details."));
       return;
     }
     setIsSubmitting(true);
@@ -121,7 +123,10 @@ export default function RegisterPage() {
       window.location.assign("/login");
     } catch (error) {
       setFeedback(
-        error instanceof Error ? error.message : "Không thể đăng ký.",
+        error instanceof ApiError && error.code === "EMAIL_IN_USE"
+          ? t("Email đã được sử dụng.", "This email address is already in use.")
+          : english ? "Could not create your account. Please try again."
+            : error instanceof Error ? error.message : "Không thể đăng ký.",
       );
     } finally {
       setIsSubmitting(false);
@@ -129,9 +134,9 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="login-page register-page">
+    <main className="login-page login-page--compact-copy register-page">
       <a className="login-skip-link" href="#register-form">
-        Chuyển đến form đăng ký
+        {t("Chuyển đến form đăng ký", "Skip to registration form")}
       </a>
 
       <section
@@ -150,41 +155,15 @@ export default function RegisterPage() {
         <div className="login-showcase__brand">
           <Brand href="/" />
         </div>
-        <span className="login-showcase__edition">THE MIDNIGHT COLLECTION</span>
-
         <div className="login-showcase__story">
-          <div className="login-showcase__eyebrow">
-            <span />
-            KHÔNG GIAN SÁNG TẠO
-          </div>
-          <h1 id="register-showcase-title">
-            Bắt đầu từ
-            <br />
-            <span>ý tưởng</span> của bạn.
-          </h1>
-          <p>
-            Một tài khoản nhỏ. Một thế giới rộng lớn.
-            <br />
-            Nơi cảm hứng bắt đầu thành hình.
-          </p>
-          <div className="login-showcase__features">
-            <span>
-              <Icon name="sparkles" size={16} />
-              Tự do sáng tạo
-            </span>
-            <span>
-              <Icon name="image" size={16} />
-              Lưu giữ cảm hứng
-            </span>
-          </div>
+          <h2 id="register-showcase-title">
+            {t("Tạo ảnh từ", "Create images from")} <span>{t("mô tả.", "prompts.")}</span>
+          </h2>
+          <p>{t("Viết ý tưởng, chọn phong cách và lưu ảnh vào thư viện của bạn.", "Describe your idea, choose a style, and save images to your library.")}</p>
         </div>
 
         <div className="login-showcase__footer">
-          <span>
-            <Icon name="sparkles" size={13} />
-            ARTWORK MINH HỌA
-          </span>
-          <span>Một ý tưởng. Vô vàn khả năng.</span>
+          <span>{t("Ảnh minh họa", "Illustration")}</span>
         </div>
       </section>
 
@@ -201,29 +180,10 @@ export default function RegisterPage() {
         </div>
 
         <div className="register-card">
-          <div className="login-card__emblem" aria-hidden="true">
-            <Icon name="sparkles" size={26} />
-          </div>
           <header className="login-heading register-heading">
-            <span className="login-heading__eyebrow">
-              KHÔNG GIAN SÁNG TẠO CỦA BẠN
-            </span>
-            <h2 id="register-title">
-              Tạo
-              <br />
-              tài khoản<span>.</span>
-            </h2>
-            <p>
-              Tham gia FLUX STUDIO và bắt đầu biến những ý tưởng thành hình ảnh.
-            </p>
+            <h1 id="register-title">{t("Tạo tài khoản", "Create an account")}</h1>
+            <p>{t("Tạo ảnh từ mô tả và lưu tác phẩm vào thư viện cá nhân.", "Create images from prompts and save them to your library.")}</p>
           </header>
-
-          <div className="login-register register-login">
-            <span>Đã có tài khoản?</span>
-            <a className="login-register__upcoming register-login-link" href="/login">
-              Đăng nhập
-            </a>
-          </div>
 
           <form
             className="register-form"
@@ -233,8 +193,8 @@ export default function RegisterPage() {
           >
             <RegisterField
               field="fullName"
-              label="Họ và tên"
-              placeholder="Nhập họ và tên của bạn"
+              label={t("Họ và tên", "Full name")}
+              placeholder={t("Nhập họ và tên", "Enter your full name")}
               type="text"
               icon="sparkles"
               value={values.fullName}
@@ -247,8 +207,8 @@ export default function RegisterPage() {
             />
             <RegisterField
               field="email"
-              label="Địa chỉ email"
-              placeholder="ban@example.com"
+              label="Email"
+              placeholder={t("ban@example.com", "you@example.com")}
               type="email"
               icon="mail"
               value={values.email}
@@ -262,8 +222,8 @@ export default function RegisterPage() {
             />
             <PasswordField
               field="password"
-              label="Mật khẩu"
-              placeholder="Tạo mật khẩu của bạn"
+              label={t("Mật khẩu", "Password")}
+              placeholder={t("Tạo mật khẩu", "Create a password")}
               value={values.password}
               error={isVisibleError("password") ? errors.password : undefined}
               visible={showPassword}
@@ -276,8 +236,8 @@ export default function RegisterPage() {
             />
             <PasswordField
               field="confirmPassword"
-              label="Xác nhận mật khẩu"
-              placeholder="Nhập lại mật khẩu của bạn"
+              label={t("Xác nhận mật khẩu", "Confirm password")}
+              placeholder={t("Nhập lại mật khẩu", "Re-enter your password")}
               value={values.confirmPassword}
               error={
                 isVisibleError("confirmPassword")
@@ -299,7 +259,7 @@ export default function RegisterPage() {
               disabled={isSubmitting}
               aria-busy={isSubmitting}
             >
-              {isSubmitting ? "Đang chuẩn bị..." : "Tạo tài khoản"}
+              {isSubmitting ? t("Đang chuẩn bị...", "Creating your account\u2026") : t("Tạo tài khoản", "Create an account")}
               <Icon name="arrow" size={19} />
             </button>
             {feedback && (
@@ -310,20 +270,13 @@ export default function RegisterPage() {
             )}
           </form>
 
-          <div className="login-card__closing">
-            <span />
-            <Icon name="sparkles" size={14} />
-            <span />
+          <div className="login-register register-login">
+            <span>{t("Đã có tài khoản?", "Already have an account?")}</span>
+            <a className="login-register__upcoming register-login-link" href="/login">
+              {t("Đăng nhập", "Sign in")}
+            </a>
           </div>
-          <p className="login-card__note">
-            Những điều tuyệt vời bắt đầu từ trí tưởng tượng.
-          </p>
         </div>
-
-        <footer className="login-panel__footer">
-          <span>FLUX STUDIO</span>
-          <span>Được tạo nên cho những ý tưởng mới.</span>
-        </footer>
       </section>
     </main>
   );
@@ -412,6 +365,8 @@ function PasswordField({
   onChange: (field: RegisterField, value: string) => void;
   onBlur: (field: RegisterField) => void;
 }) {
+  const { t } = useLanguage();
+  const passwordHintId = field === "password" ? "register-password-hint" : undefined;
   const errorId = `register-${field}-error`;
   return (
     <div className="login-field">
@@ -433,22 +388,25 @@ function PasswordField({
           onChange={(event) => onChange(field, event.target.value)}
           onBlur={() => onBlur(field)}
           aria-invalid={Boolean(error)}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={[passwordHintId, error ? errorId : undefined].filter(Boolean).join(" ") || undefined}
         />
         <button
           className="login-password-toggle"
           type="button"
           onClick={onToggle}
           aria-label={
-            visible
-              ? `Ẩn ${label.toLocaleLowerCase()}`
-              : `Hiện ${label.toLocaleLowerCase()}`
+            (visible ? t("Ẩn", "Hide") : t("Hiện", "Show")) + " " + label.toLocaleLowerCase()
           }
           aria-pressed={visible}
         >
           <Icon name={visible ? "eye-off" : "eye"} size={18} />
         </button>
       </div>
+      {passwordHintId && (
+        <p className="register-password-hint" id={passwordHintId}>
+          {t("Dùng từ 8 đến 128 ký tự.", "Use 8 to 128 characters.")}
+        </p>
+      )}
       {error && (
         <p className="login-field__error" id={errorId} role="alert">
           <Icon name="info" size={13} />

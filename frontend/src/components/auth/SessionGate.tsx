@@ -7,21 +7,19 @@ export default function SessionGate({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (UI_PREVIEW) return;
-    let active = true;
+    const controller = new AbortController();
     setState("loading");
-    api("/auth/me")
+    api("/auth/me", { signal: controller.signal })
       .then(() => {
-        if (active) setState("ready");
+        if (!controller.signal.aborted) setState("ready");
       })
       .catch((error) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         if (error instanceof ApiError && error.status === 401)
           window.location.replace("/login");
         else setState("error");
       });
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [attempt]);
   if (UI_PREVIEW || state === "ready") return children;
   return (
