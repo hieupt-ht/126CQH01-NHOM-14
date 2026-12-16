@@ -7,6 +7,7 @@ import loginArtwork from "../../assets/auth/login-aurora.png";
 import "./LoginPage.css";
 import { api } from "../../services/api";
 import { UI_PREVIEW } from "../../services/uiPreview";
+import { sharedThreadPath, validShareToken } from "../../services/threadSharing";
 
 type LoginValues = { email: string; password: string };
 type LoginErrors = Partial<Record<keyof LoginValues, string>>;
@@ -68,7 +69,12 @@ export default function LoginPage() {
         method: "POST",
         body: JSON.stringify(values),
       });
-      window.location.assign(result.welcome ? "/app?welcome=1" : "/app");
+      const destination = new URLSearchParams(window.location.hash.slice(1));
+      const sharedToken = destination.get("shared") ?? "";
+      const threadId = destination.get("thread") ?? "";
+      if (validShareToken(sharedToken)) window.location.assign(sharedThreadPath(sharedToken));
+      else if (/^[a-f0-9]{24}$/i.test(threadId)) window.location.assign("/app/create/" + threadId);
+      else window.location.assign(result.welcome ? "/app?welcome=1" : "/app");
     } catch (error) {
       setFeedback(
         error instanceof Error ? error.message : "Không thể đăng nhập.",

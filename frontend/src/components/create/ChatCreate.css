@@ -58,6 +58,57 @@
 @media (hover: hover) and (pointer: fine) {
   .chat-thread:not(:hover):not(:focus-within) .chat-thread__action:not([aria-pressed="true"]) { opacity: 0; pointer-events: none; }
 }
+.chat-thread__context {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+}
+.chat-thread__context:popover-open { display: grid; gap: 2px; }
+.chat-thread__copy {
+  position: relative;
+  display: grid;
+}
+.chat-thread__copy > button > svg:last-child { margin-inline-start: auto; }
+.chat-thread__copy-options {
+  display: grid;
+  gap: 2px;
+  margin-inline-start: 8px;
+  padding-inline-start: 4px;
+  border-inline-start: 1px solid var(--border-subtle);
+}
+.chat-thread__context[data-copy-side] { overflow: visible; }
+.chat-thread__context[data-copy-side] .chat-thread__copy-options {
+  position: absolute;
+  z-index: 1;
+  top: var(--copy-menu-offset, 0);
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-card);
+}
+.chat-thread__context[data-copy-side="right"] .chat-thread__copy-options { left: 100%; }
+.chat-thread__context[data-copy-side="left"] .chat-thread__copy-options { right: 100%; }
+.chat-thread__context .studio-button {
+  justify-content: flex-start;
+  min-width: 174px;
+  border-color: transparent;
+  background: transparent;
+}
+.chat-thread__context .studio-button:hover { background: var(--surface-hover); }
+.chat-thread__context kbd { margin-inline-start: auto; color: var(--text-muted); font: inherit; }
 @media (prefers-reduced-motion: no-preference) {
   .chat-thread__title > span { transition: transform 180ms ease-out; }
   .chat-thread__link:is(:hover, :focus-visible) .chat-thread__title > span {

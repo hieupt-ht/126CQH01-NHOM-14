@@ -15,8 +15,10 @@ export default function SessionGate({ children }: { children: ReactNode }) {
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
-        if (error instanceof ApiError && error.status === 401)
-          window.location.replace("/login");
+        if (error instanceof ApiError && error.status === 401) {
+          const thread = /^\/app\/create\/([a-f0-9]{24})\/?$/i.exec(window.location.pathname);
+          window.location.replace(thread ? "/login#thread=" + thread[1] : "/login");
+        }
         else setState("error");
       });
     return () => controller.abort();

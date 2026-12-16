@@ -19,7 +19,7 @@ import { MAX_REFERENCE_IMAGES, referenceImageSha256, submitGeneration, validateR
 import { UI_PREVIEW } from "../../services/uiPreview";
 import { useResource } from "../../services/resources";
 import type { GenerationRecord, ImageRecord, Page, UsageRecord } from "../../services/resources";
-import { forkThread, hideThread } from "../../services/threads";
+import { forkThread, hideThread, renameThread } from "../../services/threads";
 import { useThreadList } from "../../hooks/useThreadList";
 import { usePersistentFlag, usePersistentSet } from "../../hooks/usePersistentFlag";
 import { isUnfinished, useThreadTimeline } from "../../hooks/useThreadTimeline";
@@ -277,6 +277,8 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
 
   const sidebarProps = {
     threads: threads.threads, activeId: threadId, onNew: startNew, pinned, onPin: setPinned, onHide: hide,
+    ownerProfile: profile.data?.user,
+    onRename: async (id: string, title: string) => threads.upsert(await renameThread(id, title)),
     loadMore: threads.loadMore, hasMore: threads.hasMore, loading: threads.loading, error: threads.error,
   };
   // Rendered once per sidebar instance (desktop column, mobile drawer), so ids carry the prefix.
