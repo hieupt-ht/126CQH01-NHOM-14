@@ -15,6 +15,7 @@ import { restorePending, type PendingGeneration } from "../../services/pendingGe
 import type { UserProfile } from "../../services/api";
 import { MAX_REFERENCE_IMAGES, referenceImageSha256, submitGeneration, validateReferenceImage } from "../../services/generationSubmission";
 import { validatePrompt } from "../../domain/prompt";
+import { isUnfinished } from "../../hooks/useThreadTimeline";
 import "./DashboardPage.css";
 import {
   useResource,
@@ -66,9 +67,25 @@ export default function DashboardPage() {
   const history = useResource<Page<GenerationRecord>>("/generations?limit=5");
   const recentDurations = new Map(history.data?.items.map(job => [job.id, job.durationMs]));
   const profile = useResource<{ user: UserProfile }>("/auth/me");
-  const hasActiveJobs = history.data?.items.some(job => ["queued", "processing", "saving"].includes(job.status));
+  const hasActiveJobs = history.data?.items.some(isUnfinished);
+  const previousHistory = useRef<Page<GenerationRecord> | null>(null);
+  const { reload: reloadRecent } = recent;
+  const { reload: reloadStats } = stats;
+  const { reload: reloadUsage } = usage;
   useEffect(() => {
-    if (!hasActiveJobs || history.loading || history.error) return;
+    const current = history.data;
+    if (!current || history.loading || history.error) return;
+    const previous = previousHistory.current;
+    previousHistory.current = current;
+    if (!previous || previous === current) return;
+    const pending = new Set(previous.items.filter(isUnfinished).map(job => job.id));
+    if (!current.items.some(job => pending.has(job.id) && !isUnfinished(job))) return;
+    reloadRecent();
+    reloadStats();
+    reloadUsage();
+  }, [history.data, history.loading, history.error, reloadRecent, reloadStats, reloadUsage]);
+  useEffect(() => {
+    if (!hasActiveJobs || history.loading) return;
     const timer = window.setTimeout(history.reload, 5000);
     return () => window.clearTimeout(timer);
   }, [history.data, history.error, history.loading, history.reload, hasActiveJobs]);
