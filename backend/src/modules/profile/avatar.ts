@@ -63,4 +63,17 @@ export class AvatarService {
     try { return { stream: await this.registry.forObject(user.avatar.storage).openRead(user.avatar.storage), bytes: user.avatar.bytes }; }
     catch { throw new AppError(503, "STORAGE_UNAVAILABLE", "Không tải được ảnh đại diện."); }
   }
+  async remove(userId: Types.ObjectId) {
+    const user = await UserModel.findOne({ _id: userId, status: "active" });
+    if (!user) throw new AppError(401, "UNAUTHENTICATED", "Vui lòng đăng nhập lại.");
+    if (!user.avatar) return user;
+    const saved = await UserModel.findOneAndUpdate(
+      { _id: userId, status: "active", "avatar.revision": user.avatar.revision },
+      { $set: { avatar: null }, $push: { avatarPendingDeletion: user.avatar.storage } },
+      { returnDocument: "after" },
+    );
+    if (!saved) throw new AppError(409, "PROFILE_CONFLICT", "Ảnh đại diện đã thay đổi. Hãy tải lại hồ sơ rồi thử lại.");
+    await this.cleanup(userId, [user.avatar.storage, ...(user.avatarPendingDeletion ?? [])]);
+    return saved;
+  }
 }

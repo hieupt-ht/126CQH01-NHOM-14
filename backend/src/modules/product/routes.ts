@@ -91,6 +91,11 @@ export function createProductRouter(
     const user = await dependencies.avatars.replace(owner(response), request.body, mime);
     response.json({ success: true, data: { user: { id: String(user._id), displayName: user.displayName, email: user.email, createdAt: user.createdAt, avatarUrl: avatarUrl(user) } } });
   });
+  router.delete("/users/me/avatar", async (_request, response) => {
+    if (!dependencies.avatars) throw new AppError(503, "STORAGE_NOT_CONFIGURED", "Chưa cấu hình kho ảnh đại diện.");
+    const user = await dependencies.avatars.remove(owner(response));
+    response.json({ success: true, data: { user: { id: String(user._id), displayName: user.displayName, email: user.email, createdAt: user.createdAt, avatarUrl: avatarUrl(user) } } });
+  });
   router.get("/users/me/avatar", async (_request, response) => {
     if (!dependencies.avatars) throw new AppError(503, "STORAGE_NOT_CONFIGURED", "Chưa cấu hình kho ảnh đại diện.");
     const file = await dependencies.avatars.open(owner(response));
