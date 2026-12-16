@@ -1,4 +1,3 @@
-import { useLanguage } from "../../services/language";
 import Icon from "../ui/Icon";
 import PrivateImage from "../library/PrivateImage";
 import MotionResult from "./MotionResult";
@@ -33,17 +32,14 @@ const timeFormat = new Intl.DateTimeFormat("vi-VN", {
 });
 const secondsFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 
-export const englishStatusLabels: Record<GenerationRecord["status"], string> = { queued: "Queued", processing: "Generating", saving: "Saving", succeeded: "Image saved", failed: "Failed", needs_review: "Needs review" };
-
 export default function TimelineEntry({ job, onFork, onMotion, forking }: {
   job: GenerationRecord;
   onFork(generationId: string): void;
   onMotion?(imageId: string, prompt: string): void;
   forking: boolean;
 }) {
-  const { english, t } = useLanguage();
-  const statusLabel = english ? englishStatusLabels[job.status] : statusLabels[job.status];
-  const displayPrompt = english ? job.promptEnglish ?? job.prompt : job.prompt;
+  const statusLabel = statusLabels[job.status];
+  const displayPrompt = job.prompt;
   const imageUrl = job.imageId ? "/api/v1/images/" + encodeURIComponent(job.imageId) : "";
   const saved = job.status === "succeeded" && Boolean(job.imageId) && !job.imageDeleted;
   const style = styleOptions.find((option) => option.value === (job.style ?? "none"));
@@ -51,7 +47,7 @@ export default function TimelineEntry({ job, onFork, onMotion, forking }: {
   const meta = [
     modelLabel(job.model),
     !job.aspectRatio || job.aspectRatio === "auto" ? "Ảnh gốc" : job.aspectRatio,
-    style && style.value !== "none" ? (english ? style.labelEnglish : style.label) : null,
+    style && style.value !== "none" ? style.label : null,
     job.durationMs !== null ? secondsFormat.format(job.durationMs / 1000) + " giây" : null,
     created,
   ].filter(Boolean);
@@ -61,7 +57,7 @@ export default function TimelineEntry({ job, onFork, onMotion, forking }: {
   return (
     <li className="chat-entry">
       <div className="chat-entry__prompt">
-        <span className="chat-entry__prompt-label">{t("Mô tả hình ảnh", "Image prompt")}</span>
+        <span className="chat-entry__prompt-label">Mô tả hình ảnh</span>
         <p>{displayPrompt}</p>
         {(job.continuedFromImageId || attached) && (
           <span className="chat-entry__tag">
@@ -96,10 +92,10 @@ export default function TimelineEntry({ job, onFork, onMotion, forking }: {
         </div>
         {saved && (
           <div className="chat-entry__actions">
-            <a className="studio-button studio-button--subtle" href={imageUrl + "/download"} aria-label={t("Tải ảnh", "Download image")} title={t("Tải ảnh", "Download image")}>
+            <a className="studio-button studio-button--subtle" href={imageUrl + "/download"} aria-label="Tải ảnh" title="Tải ảnh">
               <Icon name="download" size={16} />
             </a>
-            <a className="studio-button studio-button--subtle" href={imageDetailHref(job.imageId!)} aria-label={t("Mở chi tiết", "View details")} title={t("Mở chi tiết", "View details")}>
+            <a className="studio-button studio-button--subtle" href={imageDetailHref(job.imageId!)} aria-label="Mở chi tiết" title="Mở chi tiết">
               <Icon name="eye" size={16} />
             </a>
             {onMotion && (
@@ -109,7 +105,7 @@ export default function TimelineEntry({ job, onFork, onMotion, forking }: {
             )}
             <ModelButton key={job.imageId} imageId={job.imageId!} initial={job.model3d} />
             <details className="chat-entry__more">
-              <summary className="studio-button studio-button--subtle" aria-label={t("Thao tác khác", "More actions")} title={t("Thao tác khác", "More actions")}>
+              <summary className="studio-button studio-button--subtle" aria-label="Thao tác khác" title="Thao tác khác">
                 <Icon name="more" size={18} />
               </summary>
               <div className="chat-entry__more-panel">

@@ -1,5 +1,3 @@
-import { englishStatusLabels } from "../../components/create/TimelineEntry";
-import { useLanguage } from "../../services/language";
 import { useEffect, useRef, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import {
@@ -21,7 +19,6 @@ const labels = {
   needs_review: "Cần kiểm tra",
 };
 export default function HistoryPage() {
-  const { english, t } = useLanguage();
   const [selected, setSelected] = useState<string | null>(new URLSearchParams(window.location.search).get("job"));
   const { cursor, previous, move } = useListNavigation();
   const selectJob = (id: string) => {
@@ -55,8 +52,8 @@ export default function HistoryPage() {
       <div className="history-page">
         <header className="history-header">
           <div>
-            <h1>{t("Lịch sử tạo ảnh", "Generation history")}</h1>
-            <p>{t("Các yêu cầu của bạn, bao gồm cả lần tạo không thành công.", "Your requests, including failed generations.")}</p>
+            <h1>Lịch sử tạo ảnh</h1>
+            <p>Các yêu cầu của bạn, bao gồm cả lần tạo không thành công.</p>
           </div>
           <a
             className="studio-button studio-button--primary"
@@ -67,7 +64,7 @@ export default function HistoryPage() {
         </header>
         {new URLSearchParams(window.location.search).get("notice") === "deleted" && <p role="status">Đã xóa khỏi thư viện. Lịch sử tạo vẫn được giữ.</p>}
         {loading && !data ? (
-          <p role="status">{t("Đang tải lịch sử…", "Loading history…")}</p>
+          <p role="status">Đang tải lịch sử…</p>
         ) : error ? (
           <section role="alert">
             <p>{error}</p>
@@ -80,7 +77,7 @@ export default function HistoryPage() {
           </section>
         ) : !data?.items.length ? (
           <section className="history-state">
-            <h2>{t("Chưa có lịch sử tạo ảnh", "No generation history yet")}</h2>
+            <h2>Chưa có lịch sử tạo ảnh</h2>
           </section>
         ) : (
           <>
@@ -91,8 +88,8 @@ export default function HistoryPage() {
                 </caption>
                 <thead>
                   <tr>
-                    <th>{t("Mô tả", "Prompt")}</th>
-                    <th>{t("Trạng thái", "Status")}</th>
+                    <th>Mô tả</th>
+                    <th>Trạng thái</th>
                     <th>Thời điểm</th>
                     <th>Thao tác</th>
                   </tr>
@@ -105,7 +102,7 @@ export default function HistoryPage() {
                           className="history-prompt-button"
                           onClick={() => selectJob(job.id)}
                         >
-                          {english ? job.promptEnglish ?? job.prompt : job.prompt}
+                          {job.prompt}
                         </button>
                       </td>
                       <td>
@@ -114,7 +111,7 @@ export default function HistoryPage() {
                             "history-status history-status--" + job.status
                           }
                         >
-                          {(english ? englishStatusLabels : labels)[job.status]}
+                          {labels[job.status]}
                         </span>
                       </td>
                       <td>{new Date(job.createdAt).toLocaleString("vi-VN")}</td>
@@ -148,9 +145,9 @@ export default function HistoryPage() {
                   <span
                     className={"history-status history-status--" + job.status}
                   >
-                    {(english ? englishStatusLabels : labels)[job.status]}
+                    {labels[job.status]}
                   </span>
-                  <p>{english ? job.promptEnglish ?? job.prompt : job.prompt}</p>
+                  <p>{job.prompt}</p>
                   <small>
                     {new Date(job.createdAt).toLocaleString("vi-VN")}
                   </small>
@@ -239,7 +236,6 @@ export default function HistoryPage() {
 }
 
 function HistoryDetail({ id, onClose }: { id: string; onClose: () => void }) {
-  const { english, t } = useLanguage();
   const {
     data: job,
     loading,
@@ -271,7 +267,7 @@ function HistoryDetail({ id, onClose }: { id: string; onClose: () => void }) {
       onClose={onClose}
     >
       <header className="history-drawer__header">
-        <h2 id="history-detail-title">{t("Chi tiết lần tạo ảnh", "Generation details")}</h2>
+        <h2 id="history-detail-title">Chi tiết lần tạo ảnh</h2>
         <button
           className="studio-button studio-button--subtle"
           autoFocus
@@ -281,7 +277,7 @@ function HistoryDetail({ id, onClose }: { id: string; onClose: () => void }) {
         </button>
       </header>
       {loading && !job ? (
-        <p role="status">{t("Đang tải…", "Loading…")}</p>
+        <p role="status">Đang tải…</p>
       ) : error ? (
         <section role="alert"><p>{error}</p><button className="studio-button studio-button--subtle" onClick={reload}>Tải lại trạng thái</button></section>
       ) : (
@@ -289,12 +285,12 @@ function HistoryDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <>
             <div className="history-drawer__status">
               <span className={"history-status history-status--" + job.status}>
-                {(english ? englishStatusLabels : labels)[job.status]}
+                {labels[job.status]}
               </span>
             </div>
             <section className="history-drawer__prompt">
-              <h3>{t("Mô tả gốc", "Image prompt")}</h3>
-              <p>{english ? job.promptEnglish ?? job.prompt : job.prompt}</p>
+              <h3>Mô tả gốc</h3>
+              <p>{job.prompt}</p>
             </section>
             <dl className="history-drawer__metadata">
               <div>

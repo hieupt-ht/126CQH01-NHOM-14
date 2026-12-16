@@ -4,7 +4,6 @@ export type ImageRecord = {
   id: string;
   generationId: string;
   title: string;
-  titleEnglish?: string;
   createdAt: string;
   width: number;
   height: number;
@@ -14,7 +13,6 @@ export type ImageRecord = {
   downloadUrl: string;
   isFavorite: boolean;
   prompt?: string;
-  promptEnglish?: string;
   model?: string;
   model3d?: import("./models3d").ModelState["status"];
 };
@@ -24,7 +22,6 @@ export type GenerationRecord = {
   style?: import("../domain/generationOptions").ImageStyle;
   id: string;
   prompt: string;
-  promptEnglish?: string;
   status:
     | "queued"
     | "processing"

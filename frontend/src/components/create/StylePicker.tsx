@@ -1,4 +1,3 @@
-import { useLanguage } from "../../services/language";
 import { useRef } from "react";
 import { styleOptions, type ImageStyle } from "../../domain/generationOptions";
 import Icon from "../ui/Icon";
@@ -36,7 +35,6 @@ export function StyleArtwork({ style }: { style: Exclude<ImageStyle, "none"> }) 
 export default function StylePicker({ value, onChange, disabled, onCommit, horizontal = false }: {
   value: ImageStyle; onChange: (style: ImageStyle) => void; disabled: boolean; onCommit?: () => void; horizontal?: boolean;
 }) {
-  const { english, t } = useLanguage();
   const strip = useRef<HTMLDivElement>(null);
   const scrollStyles = (direction: number) => {
     const list = strip.current;
@@ -57,7 +55,7 @@ export default function StylePicker({ value, onChange, disabled, onCommit, horiz
         <label key={option.value} className={`style-card ${value === option.value ? "style-card--selected" : ""}`}>
           <input type="radio" name="imageStyle" value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} onClick={event => { if (event.detail > 0) onCommit?.(); }} />
           <StyleArtwork style={option.value} />
-          <span className="style-card__name">{english ? option.labelEnglish : option.label}</span>
+          <span className="style-card__name">{option.label}</span>
           <span className="style-card__check" aria-hidden="true"><Icon name="check" size={14} /></span>
         </label>)}
     </div>

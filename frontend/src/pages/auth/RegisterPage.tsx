@@ -6,7 +6,6 @@ import ThemeToggle from "../../components/ui/ThemeToggle";
 import loginArtwork from "../../assets/auth/login-aurora.png";
 import "./LoginPage.css";
 import "./RegisterPage.css";
-import { useLanguage } from "../../services/language";
 import { api, ApiError } from "../../services/api";
 import { UI_PREVIEW } from "../../services/uiPreview";
 
@@ -21,30 +20,30 @@ const initialValues: RegisterValues = {
   confirmPassword: "",
 };
 
-function validateRegister(values: RegisterValues, t: ReturnType<typeof useLanguage>["t"]): RegisterErrors {
+function validateRegister(values: RegisterValues): RegisterErrors {
   const errors: RegisterErrors = {};
   const fullName = values.fullName.trim();
 
-  if (!fullName) errors.fullName = t("Vui lòng nhập họ và tên.", "Enter your full name.");
+  if (!fullName) errors.fullName = "Vui lòng nhập họ và tên.";
   else if (fullName.length > 80)
-    errors.fullName = t("Tên hiển thị tối đa 80 ký tự.", "Your display name can be up to 80 characters.");
+    errors.fullName = "Tên hiển thị tối đa 80 ký tự.";
 
   if (!values.email.trim())
-    errors.email = t("Vui lòng nhập địa chỉ email của bạn.", "Enter your email address.");
+    errors.email = "Vui lòng nhập địa chỉ email của bạn.";
   else if (!/^\S+@\S+\.\S+$/.test(values.email.trim())) {
-    errors.email = t("Địa chỉ email chưa đúng định dạng.", "Enter a valid email address.");
+    errors.email = "Địa chỉ email chưa đúng định dạng.";
   }
 
-  if (!values.password) errors.password = t("Vui lòng tạo mật khẩu.", "Create a password.");
+  if (!values.password) errors.password = "Vui lòng tạo mật khẩu.";
   else if (values.password.length > 128)
-    errors.password = t("Mật khẩu tối đa 128 ký tự.", "Your password can be up to 128 characters.");
+    errors.password = "Mật khẩu tối đa 128 ký tự.";
   else if (values.password.length < 8)
-    errors.password = t("Mật khẩu cần có ít nhất 8 ký tự.", "Your password must be at least 8 characters.");
+    errors.password = "Mật khẩu cần có ít nhất 8 ký tự.";
 
   if (!values.confirmPassword)
-    errors.confirmPassword = t("Vui lòng xác nhận mật khẩu.", "Confirm your password.");
+    errors.confirmPassword = "Vui lòng xác nhận mật khẩu.";
   else if (values.confirmPassword !== values.password) {
-    errors.confirmPassword = t("Mật khẩu xác nhận chưa khớp.", "The passwords do not match.");
+    errors.confirmPassword = "Mật khẩu xác nhận chưa khớp.";
   }
 
   return errors;
@@ -57,7 +56,6 @@ function firstInvalidField(errors: RegisterErrors): RegisterField | undefined {
 }
 
 export default function RegisterPage() {
-  const { english, t } = useLanguage();
   const [values, setValues] = useState<RegisterValues>(initialValues);
   const [touched, setTouched] = useState<
     Partial<Record<RegisterField, boolean>>
@@ -73,13 +71,13 @@ export default function RegisterPage() {
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = english ? "Create an account — FLUX STUDIO" : "Đăng ký — FLUX STUDIO";
+    document.title = "Đăng ký — FLUX STUDIO";
     return () => {
       document.title = previousTitle;
     };
-  }, [english]);
+  }, []);
 
-  const errors = validateRegister(values, t);
+  const errors = validateRegister(values);
   const isVisibleError = (field: RegisterField) =>
     Boolean(errors[field] && (submitted || touched[field]));
 
@@ -98,7 +96,7 @@ export default function RegisterPage() {
     setSubmitted(true);
     setFeedback("");
 
-    const nextErrors = validateRegister(values, t);
+    const nextErrors = validateRegister(values);
     const invalidField = firstInvalidField(nextErrors);
     if (invalidField) {
       fieldRefs.current[invalidField]?.focus();
@@ -107,7 +105,7 @@ export default function RegisterPage() {
 
     if (isSubmitting) return;
     if (UI_PREVIEW) {
-      setFeedback(t("Xem thử giao diện: chưa tạo hoặc lưu tài khoản. Bạn có thể sang Đăng nhập để vào Dashboard; không cần tài khoản thật.", "This is a preview. You can continue to Sign in using sample details."));
+      setFeedback("Xem thử giao diện: chưa tạo hoặc lưu tài khoản. Bạn có thể sang Đăng nhập để vào Dashboard; không cần tài khoản thật.");
       return;
     }
     setIsSubmitting(true);
@@ -124,9 +122,8 @@ export default function RegisterPage() {
     } catch (error) {
       setFeedback(
         error instanceof ApiError && error.code === "EMAIL_IN_USE"
-          ? t("Email đã được sử dụng.", "This email address is already in use.")
-          : english ? "Could not create your account. Please try again."
-            : error instanceof Error ? error.message : "Không thể đăng ký.",
+          ? "Email đã được sử dụng."
+          : error instanceof Error ? error.message : "Không thể đăng ký.",
       );
     } finally {
       setIsSubmitting(false);
@@ -136,7 +133,7 @@ export default function RegisterPage() {
   return (
     <main className="login-page login-page--compact-copy register-page">
       <a className="login-skip-link" href="#register-form">
-        {t("Chuyển đến form đăng ký", "Skip to registration form")}
+        {"Chuyển đến form đăng ký"}
       </a>
 
       <section
@@ -157,13 +154,13 @@ export default function RegisterPage() {
         </div>
         <div className="login-showcase__story">
           <h2 id="register-showcase-title">
-            {t("Tạo ảnh từ", "Create images from")} <span>{t("mô tả.", "prompts.")}</span>
+            {"Tạo ảnh từ"} <span>mô tả.</span>
           </h2>
-          <p>{t("Viết ý tưởng, chọn phong cách và lưu ảnh vào thư viện của bạn.", "Describe your idea, choose a style, and save images to your library.")}</p>
+          <p>Viết ý tưởng, chọn phong cách và lưu ảnh vào thư viện của bạn.</p>
         </div>
 
         <div className="login-showcase__footer">
-          <span>{t("Ảnh minh họa", "Illustration")}</span>
+          <span>Ảnh minh họa</span>
         </div>
       </section>
 
@@ -181,8 +178,8 @@ export default function RegisterPage() {
 
         <div className="register-card">
           <header className="login-heading register-heading">
-            <h1 id="register-title">{t("Tạo tài khoản", "Create an account")}</h1>
-            <p>{t("Tạo ảnh từ mô tả và lưu tác phẩm vào thư viện cá nhân.", "Create images from prompts and save them to your library.")}</p>
+            <h1 id="register-title">Tạo tài khoản</h1>
+            <p>Tạo ảnh từ mô tả và lưu tác phẩm vào thư viện cá nhân.</p>
           </header>
 
           <form
@@ -193,8 +190,8 @@ export default function RegisterPage() {
           >
             <RegisterField
               field="fullName"
-              label={t("Họ và tên", "Full name")}
-              placeholder={t("Nhập họ và tên", "Enter your full name")}
+              label="Họ và tên"
+              placeholder="Nhập họ và tên"
               type="text"
               icon="sparkles"
               value={values.fullName}
@@ -208,7 +205,7 @@ export default function RegisterPage() {
             <RegisterField
               field="email"
               label="Email"
-              placeholder={t("ban@example.com", "you@example.com")}
+              placeholder="ban@example.com"
               type="email"
               icon="mail"
               value={values.email}
@@ -222,8 +219,8 @@ export default function RegisterPage() {
             />
             <PasswordField
               field="password"
-              label={t("Mật khẩu", "Password")}
-              placeholder={t("Tạo mật khẩu", "Create a password")}
+              label="Mật khẩu"
+              placeholder="Tạo mật khẩu"
               value={values.password}
               error={isVisibleError("password") ? errors.password : undefined}
               visible={showPassword}
@@ -236,8 +233,8 @@ export default function RegisterPage() {
             />
             <PasswordField
               field="confirmPassword"
-              label={t("Xác nhận mật khẩu", "Confirm password")}
-              placeholder={t("Nhập lại mật khẩu", "Re-enter your password")}
+              label="Xác nhận mật khẩu"
+              placeholder="Nhập lại mật khẩu"
               value={values.confirmPassword}
               error={
                 isVisibleError("confirmPassword")
@@ -259,7 +256,7 @@ export default function RegisterPage() {
               disabled={isSubmitting}
               aria-busy={isSubmitting}
             >
-              {isSubmitting ? t("Đang chuẩn bị...", "Creating your account\u2026") : t("Tạo tài khoản", "Create an account")}
+              {isSubmitting ? "Đang chuẩn bị..." : "Tạo tài khoản"}
               <Icon name="arrow" size={19} />
             </button>
             {feedback && (
@@ -271,9 +268,9 @@ export default function RegisterPage() {
           </form>
 
           <div className="login-register register-login">
-            <span>{t("Đã có tài khoản?", "Already have an account?")}</span>
+            <span>Đã có tài khoản?</span>
             <a className="login-register__upcoming register-login-link" href="/login">
-              {t("Đăng nhập", "Sign in")}
+              {"Đăng nhập"}
             </a>
           </div>
         </div>
@@ -365,7 +362,6 @@ function PasswordField({
   onChange: (field: RegisterField, value: string) => void;
   onBlur: (field: RegisterField) => void;
 }) {
-  const { t } = useLanguage();
   const passwordHintId = field === "password" ? "register-password-hint" : undefined;
   const errorId = `register-${field}-error`;
   return (
@@ -395,7 +391,7 @@ function PasswordField({
           type="button"
           onClick={onToggle}
           aria-label={
-            (visible ? t("Ẩn", "Hide") : t("Hiện", "Show")) + " " + label.toLocaleLowerCase()
+            (visible ? "Ẩn" : "Hiện") + " " + label.toLocaleLowerCase()
           }
           aria-pressed={visible}
         >
@@ -404,7 +400,7 @@ function PasswordField({
       </div>
       {passwordHintId && (
         <p className="register-password-hint" id={passwordHintId}>
-          {t("Dùng từ 8 đến 128 ký tự.", "Use 8 to 128 characters.")}
+          {"Dùng từ 8 đến 128 ký tự."}
         </p>
       )}
       {error && (

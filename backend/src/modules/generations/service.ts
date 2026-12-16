@@ -167,7 +167,6 @@ export class GenerationService {
           "Bản dịch vượt giới hạn mô tả. Yêu cầu chưa được tạo; vui lòng rút gọn mô tả.",
         );
     }
-    const promptEnglish = submittedPrompt !== prompt ? submittedPrompt : undefined;
     submittedPrompt = applyImageStyle(submittedPrompt, presentation.style);
     const id = new Types.ObjectId(),
       now = new Date(),
@@ -252,7 +251,7 @@ export class GenerationService {
               ...(referenceImages.length > 1 ? { referenceImages: referenceImages.map(image => ({ sha256: image.sha256, width: image.width, height: image.height, format: image.format })) } : {}),
               provider: "cloudflare",
               model: referenceImages.length ? REFERENCE_MODEL : TEXT_MODEL,
-              settings: { steps: 4, ...presentation, ...(promptEnglish ? { promptEnglish } : {}),
+              settings: { steps: 4, ...presentation,
                 ...(this.promptTranslationEnabled && containsVietnameseText(prompt) && this.promptTranslator?.revision
                   ? { promptTranslation: { model: this.promptTranslator.model ?? "unknown", revision: this.promptTranslator.revision } } : {}),
               },

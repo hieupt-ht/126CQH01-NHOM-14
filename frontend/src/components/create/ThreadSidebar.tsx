@@ -1,4 +1,3 @@
-import { useLanguage } from "../../services/language";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Icon from "../ui/Icon";
 import { trapDialogFocus } from "../ui/dialogFocus";
@@ -49,7 +48,6 @@ type Props = {
 export default function ThreadSidebar({
   threads, activeId, onNew, pinned, onPin, onHide, loadMore, hasMore, loading, error = "", idPrefix = "thread",
 }: Props) {
-  const { english, t } = useLanguage();
   const [closed, setClosed] = usePersistentSet("flux.threads.collapsed");
   const treeRoots = useMemo(() => buildThreadTree(threads, pinned), [threads, pinned]);
   // Opening a forked thread expands the groups above it once; the user can still close them later.
@@ -108,7 +106,7 @@ export default function ThreadSidebar({
 
   const renderNode = (node: ThreadNode, depth: number): ReactNode => {
     const thread = node.thread;
-    const title = english ? thread.titleEnglish ?? thread.title : thread.title;
+    const title = thread.title;
     const hasChildren = node.children.length > 0;
     const open = hasChildren && !closed.has(thread.id);
     return (
@@ -133,9 +131,9 @@ export default function ThreadSidebar({
           </a>
           <div className="chat-thread__actions">
             <button type="button" id={`${idPrefix}-pin-${thread.id}`} className="studio-icon-button chat-thread__action"
-              aria-label={t("Ghim cuộc", "Pin conversation") + ": " + title}
+              aria-label={"Ghim cuộc" + ": " + title}
               aria-pressed={pinned.has(thread.id)}
-              title={pinned.has(thread.id) ? t("Bỏ ghim", "Unpin") : t("Ghim cuộc", "Pin conversation")}
+              title={pinned.has(thread.id) ? "Bỏ ghim" : "Ghim cuộc"}
               onClick={(event) => {
                 const button = event.currentTarget;
                 const hadFocus = button === document.activeElement;
@@ -145,8 +143,8 @@ export default function ThreadSidebar({
               <Icon name="pin" size={15} />
             </button>
             <button type="button" className="studio-icon-button chat-thread__action chat-thread__action--delete"
-              aria-label={t("Xóa cuộc", "Delete conversation") + ": " + title}
-              title={t("Xóa cuộc", "Delete conversation")}
+              aria-label={"Xóa cuộc" + ": " + title}
+              title={"Xóa cuộc"}
               onClick={(event) => {
                 returnFocus.current = event.currentTarget;
                 setHiding(thread);
@@ -166,25 +164,25 @@ export default function ThreadSidebar({
   return (
     <nav className="chat-threads" aria-label="Các cuộc tạo ảnh">
       <div className="chat-threads__top">
-        <h2 className="chat-threads__heading">{t("Cuộc trò chuyện", "Conversations")}</h2>
+        <h2 className="chat-threads__heading">{"Cuộc trò chuyện"}</h2>
         <button type="button" className="studio-button studio-button--subtle chat-threads__new" onClick={onNew}
           aria-current={activeId === null ? "page" : undefined}>
-          <Icon name="image-plus" size={18} />{t("Cuộc mới", "New conversation")}
+          <Icon name="image-plus" size={18} />{"Cuộc mới"}
         </button>
       </div>
       {error && <p className="chat-thread__error" role="alert">{error}</p>}
       {!loading && !error && threads.length === 0 && (
-        <p className="chat-threads__empty">{t("Chưa có cuộc nào. Gửi mô tả đầu tiên để bắt đầu.", "No conversations yet. Submit a prompt to start.")}</p>
+        <p className="chat-threads__empty">{"Chưa có cuộc nào. Gửi mô tả đầu tiên để bắt đầu."}</p>
       )}
       {roots.some(({ thread }) => pinned.has(thread.id)) && (
         <section className="chat-threads__group" aria-labelledby={idPrefix + "-pinned"}>
-          <h2 id={idPrefix + "-pinned"}>{t("Đã ghim", "Pinned")}</h2>
+          <h2 id={idPrefix + "-pinned"}>{"Đã ghim"}</h2>
           <ul>{roots.filter(({ thread }) => pinned.has(thread.id)).map((node) => renderNode(node, 0))}</ul>
         </section>
       )}
       {grouped.map((group) => (
         <section key={group.label} className="chat-threads__group" aria-labelledby={`${idPrefix}-group-${GROUPS.indexOf(group.label)}`}>
-          <h2 id={`${idPrefix}-group-${GROUPS.indexOf(group.label)}`}>{t(group.label, ["Today", "Yesterday", "Last 7 days", "Older"][GROUPS.indexOf(group.label)])}</h2>
+          <h2 id={`${idPrefix}-group-${GROUPS.indexOf(group.label)}`}>{group.label}</h2>
           <ul>
             {group.items.map((node) => renderNode(node, 0))}
           </ul>
@@ -193,7 +191,7 @@ export default function ThreadSidebar({
       {hasMore && (
         <ul className="chat-threads__more"><li ref={sentinel}>
           <button type="button" className="studio-button studio-button--subtle" disabled={loading} onClick={loadMore}>
-            {loading ? t("Đang tải…", "Loading…") : t("Tải thêm cuộc", "Load more conversations")}
+            {loading ? "Đang tải…" : "Tải thêm cuộc"}
           </button>
         </li></ul>
       )}
@@ -202,14 +200,14 @@ export default function ThreadSidebar({
         <dialog ref={dialog} className="image-action-dialog chat-hide-dialog" aria-labelledby={`${idPrefix}-hide-title`} tabIndex={-1}
           onKeyDown={trapDialogFocus}
           onCancel={(event) => { event.preventDefault(); if (!hideBusy) closeHide(); }}>
-          <h2 id={`${idPrefix}-hide-title`}>{t("Xóa cuộc trò chuyện?", "Delete this conversation?")}</h2>
-          <p className="image-action-dialog__title">{english ? hiding.titleEnglish ?? hiding.title : hiding.title}</p>
-          <p>{t("Cuộc sẽ không còn trong danh sách và không mở lại được. Ảnh và lịch sử tạo vẫn được giữ ở Thư viện và Lịch sử.", "This conversation will disappear from the list and can no longer be opened. Saved images and generation history will remain available.")}</p>
+          <h2 id={`${idPrefix}-hide-title`}>{"Xóa cuộc trò chuyện?"}</h2>
+          <p className="image-action-dialog__title">{hiding.title}</p>
+          <p>{"Cuộc sẽ không còn trong danh sách và không mở lại được. Ảnh và lịch sử tạo vẫn được giữ ở Thư viện và Lịch sử."}</p>
           {hideError && <p role="alert">{hideError}</p>}
           <div className="image-action-dialog__actions">
-            <button type="button" className="studio-button studio-button--subtle" autoFocus disabled={hideBusy} onClick={closeHide}>{t("Hủy", "Cancel")}</button>
+            <button type="button" className="studio-button studio-button--subtle" autoFocus disabled={hideBusy} onClick={closeHide}>{"Hủy"}</button>
             <button type="button" className="studio-button studio-button--primary" disabled={hideBusy} onClick={() => { void confirmHide(); }}>
-              {hideBusy ? t("Đang xóa…", "Deleting…") : t("Xóa cuộc", "Delete conversation")}
+              {hideBusy ? "Đang xóa…" : "Xóa cuộc"}
             </button>
           </div>
         </dialog>

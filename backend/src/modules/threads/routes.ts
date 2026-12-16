@@ -6,18 +6,17 @@ import { GenerationModel, ImageModel, ThreadModel } from "../../models/index.js"
 import type { ThreadDocument } from "../../models/thread.model.js";
 import { parseInput } from "../auth/auth.js";
 import { findContinuationImage } from "../generations/continuation.js";
-import { cursorFor, englishPrompt, jobDto, objectId, pageQuery } from "../product/http-helpers.js";
-import { forkTitle, threadTitleFromPrompt } from "./title.js";
+import { cursorFor, jobDto, objectId, pageQuery } from "../product/http-helpers.js";
+import { forkTitle } from "./title.js";
 import type { VideoExperiment } from "../video/video.js";
 import { modelState } from "../model3d/model3d.js";
 
 const notFound = () => new AppError(404, "NOT_FOUND", "Không tìm thấy cuộc tạo ảnh.");
 
-export function threadDto(thread: ThreadDocument, extras: { coverImageId: string | null; forkedFromTitle?: string; titleEnglish?: string }) {
+export function threadDto(thread: ThreadDocument, extras: { coverImageId: string | null; forkedFromTitle?: string }) {
   return {
     id: String(thread._id),
     title: thread.title,
-    titleEnglish: extras.titleEnglish,
     createdAt: thread.createdAt,
     lastActivityAt: thread.lastActivityAt,
     activeGenerationId: thread.activeGenerationId ? String(thread.activeGenerationId) : null,
@@ -56,15 +55,8 @@ export function createThreadRouter(
       : [];
     const parentTitles = new Map(parents.map((parent) => [String(parent._id), parent.title]));
     return Promise.all(threads.map(async (thread) => {
-      const [cover, firstJob] = await Promise.all([
-        findContinuationImage(userId, thread),
-        GenerationModel.findOne({ userId, threadId: thread._id })
-          .sort({ createdAt: 1, _id: 1 }).select("originalPrompt submittedPrompt settings"),
-      ]);
-      const translated = firstJob && thread.title === threadTitleFromPrompt(firstJob.originalPrompt)
-        ? englishPrompt(firstJob) : undefined;
+      const cover = await findContinuationImage(userId, thread);
       return threadDto(thread, {
-        titleEnglish: translated ? threadTitleFromPrompt(translated) : undefined,
         coverImageId: cover ? String(cover._id) : null,
         forkedFromTitle: thread.forkedFrom ? parentTitles.get(String(thread.forkedFrom.threadId)) : undefined,
       });

@@ -1,4 +1,3 @@
-import { useLanguage } from "../../services/language";
 import { useAutoGrow } from "../../hooks/useAutoGrow";
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type RefObject } from "react";
 import { aspectOptions, styleOptions, type AspectRatio, type ImageStyle } from "../../domain/generationOptions";
@@ -57,7 +56,6 @@ export default function PromptEditor({
   /** Attachments the server still accepts; lower when the thread continues from a previous image. */
   maxImages?: number;
 }) {
-  const { english, t } = useLanguage();
   const [picker, setPicker] = useState<"style" | "ratio" | null>(null);
   useAutoGrow(inputRef, prompt);
   const composer = useRef<HTMLElement>(null);
@@ -167,14 +165,14 @@ export default function PromptEditor({
             <Icon name="wand" size={17} />
           </span>
           <div>
-            <h2 id="prompt-title">{t("Bạn muốn tạo hình ảnh gì?", "What image do you want to create?")}</h2>
+            <h2 id="prompt-title">Bạn muốn tạo hình ảnh gì?</h2>
             <p>
               Hãy mô tả rõ chủ thể, bối cảnh, ánh sáng hoặc phong cách bạn muốn
               thử.
             </p>
           </div>
         </div>
-        <span className="create-prompt__count">{prompt.length}/{MAX_PROMPT_LENGTH} {t("ký tự", "characters")}</span>
+        <span className="create-prompt__count">{prompt.length}/{MAX_PROMPT_LENGTH} {"ký tự"}</span>
       </div>
         {picker && <div ref={panel} id={picker === "style" ? "create-style-popover" : "create-ratio-popover"} className={`create-picker-popover create-picker-popover--${picker}`} popover="manual" role="region" aria-label={picker === "style" ? "Chọn phong cách" : "Chọn khung hình"}
           onKeyDown={event => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) { event.preventDefault(); closePicker(); } }}>
@@ -184,25 +182,24 @@ export default function PromptEditor({
               {aspectOptions.map(option => <label key={option.value}>
                 <input type="radio" name="aspectRatio" value={option.value} checked={aspectRatio === option.value} onChange={() => onAspectRatio(option.value)} onClick={event => { if (event.detail > 0) closePicker(); }} />
                 <span className="create-ratio-menu__preview" aria-hidden="true"><span className="create-ratio__shape" style={{ aspectRatio: option.ratio, width: option.value === "9:16" ? 13 : option.value === "3:4" ? 17 : 24 }} /></span>
-                <span className="create-ratio-menu__label"><strong>{option.value === "auto" ? "Ảnh gốc" : option.value}</strong><small>{option.value === "auto" ? "Tự động" : (english ? option.labelEnglish : option.label)}</small></span>
+                <span className="create-ratio-menu__label"><strong>{option.value === "auto" ? "Ảnh gốc" : option.value}</strong><small>{option.value === "auto" ? "Tự động" : option.label}</small></span>
                 {aspectRatio === option.value && <Icon name="check" size={15} />}
               </label>)}
               <p>Giữ toàn bộ ảnh, thêm viền trắng để vừa tỷ lệ đã chọn.</p>
             </fieldset>}
         </div>}
       <label className={continuation ? "sr-only" : "create-prompt__label"} htmlFor="create-prompt">
-        {continuation ? t("Mô tả chỉnh sửa ảnh", "Describe your edits") : t("Mô tả ảnh bạn muốn tạo", "Describe the image you want to create")}
+        {continuation ? "Mô tả chỉnh sửa ảnh" : "Mô tả ảnh bạn muốn tạo"}
       </label>
       <div className="create-prompt__input">
-      {style !== "none" && <div className="create-style-chip" aria-label={`Phong cách đã chọn: ${styleOptions.find(option => option.value === style)?.[english ? "labelEnglish" : "label"]}`}>
+      {style !== "none" && <div className="create-style-chip" aria-label={`Phong cách đã chọn: ${styleOptions.find(option => option.value === style)?.label}`}>
         <StyleArtwork style={style} />
-        <strong>{styleOptions.find(option => option.value === style)?.[english ? "labelEnglish" : "label"]}</strong>
+        <strong>{styleOptions.find(option => option.value === style)?.label}</strong>
         <button type="button" aria-label="Bỏ phong cách đã chọn" disabled={locked} onClick={() => onStyle("none")}><Icon name="close" size={14} /></button>
       </div>}
       <textarea
         ref={inputRef}
         id="create-prompt"
-        lang={english ? "en" : "vi"}
         dir="auto"
         value={prompt}
         readOnly={locked}
@@ -214,7 +211,7 @@ export default function PromptEditor({
             if (!disabled) onGenerate();
           }
         }}
-        placeholder={continuation ? t("Ví dụ: Đổi ánh sáng sang màu vàng ấm và thêm sương ở hậu cảnh…", "Example: Use warm golden light and add mist in the background…") : t("Ví dụ: Một căn phòng tối giản với cửa sổ lớn nhìn ra cực quang…", "Example: A minimalist room overlooking the northern lights…")}
+        placeholder={continuation ? "Ví dụ: Đổi ánh sáng sang màu vàng ấm và thêm sương ở hậu cảnh…" : "Ví dụ: Một căn phòng tối giản với cửa sổ lớn nhìn ra cực quang…"}
         aria-describedby={error ? "create-prompt-error" : "create-prompt-note"}
         aria-invalid={Boolean(error)}
         rows={2}
@@ -239,17 +236,17 @@ export default function PromptEditor({
         <button ref={styleTrigger} type="button" className="studio-button studio-button--subtle create-example-button" disabled={locked}
           aria-expanded={picker === "style"} aria-controls="create-style-popover" onClick={() => setPicker(picker === "style" ? null : "style")}>
           <Icon name="palette" size={18} />
-          <span>{style === "none" ? t("Phong cách", "Style") : styleOptions.find(option => option.value === style)?.[english ? "labelEnglish" : "label"]}</span><Icon name="chevron" size={13} />
+          <span>{style === "none" ? "Phong cách" : styleOptions.find(option => option.value === style)?.label}</span><Icon name="chevron" size={13} />
         </button>
         <button ref={ratioTrigger} type="button" className="studio-button studio-button--subtle create-example-button" disabled={locked}
-          aria-label={`Khung hình ${aspectRatio === "auto" ? t("Gốc", "Original") : aspectRatio}`} aria-expanded={picker === "ratio"} aria-controls="create-ratio-popover" onClick={() => setPicker(picker === "ratio" ? null : "ratio")}>
-          <Icon name="frame" size={18} /><span>{aspectRatio === "auto" ? t("Gốc", "Original") : aspectRatio}</span><Icon name="chevron" size={13} />
+          aria-label={`Khung hình ${aspectRatio === "auto" ? "Gốc" : aspectRatio}`} aria-expanded={picker === "ratio"} aria-controls="create-ratio-popover" onClick={() => setPicker(picker === "ratio" ? null : "ratio")}>
+          <Icon name="frame" size={18} /><span>{aspectRatio === "auto" ? "Gốc" : aspectRatio}</span><Icon name="chevron" size={13} />
         </button>
         </div>
         {submitHint && <span id="create-submit-hint" className="create-submit-hint" role="status">{submitHint}</span>}
         <button type="button" className="studio-button studio-button--primary create-compose-submit" aria-describedby={submitHint ? "create-submit-hint" : undefined} onClick={onGenerate} disabled={disabled} aria-busy={busy}>
           {busy ? <span className="create-spinner" aria-hidden="true" /> : <Icon name="arrow-up" size={17} />}
-          {busy ? t("Đang xử lý…", "Processing…") : t("Tạo ảnh", "Create image")}
+          {busy ? "Đang xử lý…" : "Tạo ảnh"}
         </button>
 
       </div>
@@ -267,7 +264,7 @@ export default function PromptEditor({
           <Icon name="info" size={14} />
           {UI_PREVIEW
             ? "Viết mô tả để xem thử thao tác trên giao diện."
-            : t("Mô tả và ảnh đính kèm (nếu có) được gửi đến Cloudflare khi bạn nhấn Tạo ảnh. Ảnh tham chiếu được giữ tạm trên máy chủ trong lúc gửi xử lý.", "Your prompt and any attachments are sent to Cloudflare when you create an image. Reference images are stored temporarily while the request is sent.")}
+            : "Mô tả và ảnh đính kèm (nếu có) được gửi đến Cloudflare khi bạn nhấn Tạo ảnh. Ảnh tham chiếu được giữ tạm trên máy chủ trong lúc gửi xử lý."}
         </p>
       )}
       {notice && <p className="create-message" role="status">{notice}</p>}

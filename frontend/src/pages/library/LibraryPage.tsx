@@ -1,4 +1,3 @@
-import { useLanguage } from "../../services/language";
 import { useState } from "react";
 import Icon from "../../components/ui/Icon";
 import DashboardLayout from "../../layouts/DashboardLayout";
@@ -11,7 +10,6 @@ import BulkDeleteDialog from "../../components/library/BulkDeleteDialog";
 import "./LibraryPage.css";
 
 export default function LibraryPage() {
-  const { t } = useLanguage();
   const params = new URLSearchParams(window.location.search);
   const favoritesOnly = params.get("favorite") === "true";
   const libraryHref = favoritesOnly ? "/app/library?favorite=true" : "/app/library";
@@ -41,13 +39,13 @@ export default function LibraryPage() {
     onFavorites={() => undefined} activeItem="library" showSearch={false}>
     <div className="library-page">
       <header className="library-header">
-        <div><span className="section-eyebrow">MY IMAGE LIBRARY</span><h1 tabIndex={-1}>{t("Thư viện của tôi", "My image library")}</h1><p>{t("Ảnh đã lưu của tài khoản hiện tại.", "Images saved to your account.")}</p></div>
+        <div><span className="section-eyebrow">THƯ VIỆN ẢNH</span><h1 tabIndex={-1}>Thư viện của tôi</h1><p>Ảnh đã lưu của tài khoản hiện tại.</p></div>
         <a className="studio-button studio-button--primary" href="/app/create">Tạo ảnh mới</a>
       </header>
       <div className="library-filters">
         <nav className="library-filters__views" aria-label="Lọc thư viện">
           <a className={"studio-button " + (!favoritesOnly ? "studio-button--primary" : "studio-button--subtle")}
-            aria-current={!favoritesOnly ? "page" : undefined} href={"/app/library"}>{t("Tất cả", "All")}</a>
+            aria-current={!favoritesOnly ? "page" : undefined} href={"/app/library"}>Tất cả</a>
           <a className={"studio-button " + (favoritesOnly ? "studio-button--primary" : "studio-button--subtle")}
             aria-current={favoritesOnly ? "page" : undefined} href={"/app/library?favorite=true"}><Icon name="heart" size={16} />Yêu thích</a>
         </nav>
@@ -68,12 +66,12 @@ export default function LibraryPage() {
           {Array.from({ length: 8 }, (_, index) => <div className="library-skeleton-card" key={index}><span /><div><span /><span /></div></div>)}
         </div>
       </div> : error ? <section className="library-state" role="alert">
-        <p>{error}</p><button className="studio-button studio-button--subtle" onClick={reload}>{t("Thử lại", "Try again")}</button>
+        <p>{error}</p><button className="studio-button studio-button--subtle" onClick={reload}>Thử lại</button>
         {cursor && <a className="studio-button studio-button--subtle" href={libraryHref}>Về trang đầu</a>}
       </section> : !data?.items.length ? <section className="library-state">
         <h2>{cursor ? "Trang này không còn ảnh" : favoritesOnly ? "Chưa có ảnh yêu thích" : "Bạn chưa có hình ảnh nào"}</h2>
         {cursor ? <a className="studio-button studio-button--subtle" href={libraryHref}>Về trang đầu</a>
-          : favoritesOnly ? <><p>{t("Bấm trái tim trên ảnh trong thư viện để thêm vào đây.", "Select the heart on a library image to add it here.")}</p>
+          : favoritesOnly ? <><p>Bấm trái tim trên ảnh trong thư viện để thêm vào đây.</p>
             <a className="studio-button studio-button--subtle" href={"/app/library"}>Xem tất cả ảnh</a></>
           : <a className="studio-button studio-button--primary" href="/app/create">Tạo ảnh mới</a>}
       </section> : <div className="library-grid">

@@ -1,4 +1,3 @@
-import { useLanguage } from "../services/language";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useState } from "react";
 import { api, type UserProfile } from "../services/api";
@@ -46,7 +45,6 @@ function SidebarContent({
   onPromptGuide,
   sidebarUsage,
 }: SidebarProps) {
-  const { t } = useLanguage();
   return (
     <>
       <div className="studio-sidebar__brand">
@@ -63,27 +61,27 @@ function SidebarContent({
       <nav className="studio-nav" aria-label="Điều hướng chính">
         <a
           href="/app"
-          data-label={t("Tổng quan", "Overview")}
+          data-label="Tổng quan"
           className={`studio-nav__item ${activeItem === "home" ? "studio-nav__item--active" : ""}`}
           aria-current={activeItem === "home" ? "page" : undefined}
           onClick={onNavigate}
         >
           <Icon name="home" />
-          <span className="studio-nav__label">{t("Tổng quan", "Overview")}</span>
+          <span className="studio-nav__label">Tổng quan</span>
         </a>
         <a
           href="/app/create"
-          data-label={t("Tạo ảnh", "Create image")}
+          data-label="Tạo ảnh"
           className={`studio-nav__item ${activeItem === "create" ? "studio-nav__item--active" : ""}`}
           aria-current={activeItem === "create" ? "page" : undefined}
           onClick={onNavigate}
         >
           <Icon name="image-plus" />
-          <span className="studio-nav__label">{t("Tạo ảnh", "Create image")}</span>
+          <span className="studio-nav__label">Tạo ảnh</span>
         </a>
         <a
           href="/app/library"
-          data-label={t("Thư viện ảnh", "Library")}
+          data-label="Thư viện ảnh"
           className={`studio-nav__item ${activeItem === "library" && !favoritesOnly ? "studio-nav__item--active" : ""}`}
           aria-current={activeItem === "library" ? "page" : undefined}
           onClick={() => {
@@ -92,43 +90,43 @@ function SidebarContent({
           }}
         >
           <Icon name="images-stack" />
-          <span className="studio-nav__label">{t("Thư viện ảnh", "Library")}</span>
+          <span className="studio-nav__label">Thư viện ảnh</span>
         </a>
         <a
           href="/app/history"
-          data-label={t("Lịch sử", "History")}
+          data-label="Lịch sử"
           className={`studio-nav__item ${activeItem === "history" ? "studio-nav__item--active" : ""}`}
           aria-current={activeItem === "history" ? "page" : undefined}
           onClick={onNavigate}
         >
           <Icon name="history" />
-          <span className="studio-nav__label">{t("Lịch sử", "History")}</span>
+          <span className="studio-nav__label">Lịch sử</span>
         </a>
         <a
           href="/app/library?favorite=true"
-          data-label={t("Yêu thích", "Favorites")}
+          data-label="Yêu thích"
           className={`studio-nav__item ${activeItem === "library" && favoritesOnly ? "studio-nav__item--active" : ""}`}
           aria-current={activeItem === "library" && favoritesOnly ? "page" : undefined}
           onClick={onNavigate}
         >
           <Icon name="heart" />
-          <span className="studio-nav__label">{t("Yêu thích", "Favorites")}</span>
+          <span className="studio-nav__label">Yêu thích</span>
         </a>
         <a
           href="/app/settings"
-          data-label={t("Cài đặt", "Settings")}
+          data-label="Cài đặt"
           className={`studio-nav__item ${activeItem === "settings" ? "studio-nav__item--active" : ""}`}
           aria-current={activeItem === "settings" ? "page" : undefined}
           onClick={onNavigate}
         >
           <Icon name="settings" />
-          <span className="studio-nav__label">{t("Cài đặt", "Settings")}</span>
+          <span className="studio-nav__label">Cài đặt</span>
         </a>
       </nav>
       {((!UI_PREVIEW && activeItem !== "create") || onPromptGuide) && <div className="studio-sidebar__bottom">
         {!UI_PREVIEW && activeItem !== "create" && <section className="studio-sidebar-quota" aria-label="Lượt tạo ảnh hôm nay">
           <div className="studio-sidebar-quota__heading">
-            <h2>{t("Lượt hôm nay", "Daily quota")}</h2>
+            <h2>Lượt hôm nay</h2>
             {sidebarUsage?.data && !sidebarUsage.error && <strong>{sidebarUsage.data.acceptedToday}/{sidebarUsage.data.grantedToday}</strong>}
           </div>
           {sidebarUsage?.data && !sidebarUsage.error ? <>
@@ -142,10 +140,10 @@ function SidebarContent({
         </section>}
         {onPromptGuide && <section className="studio-guide-card">
           <span className="studio-guide-card__icon"><Icon name="lightbulb" size={17} /></span>
-          <h2>{t("Viết prompt cho rõ ý", "Write a clear prompt")}</h2>
-          <p>{t("Mô tả chủ thể, bối cảnh, ánh sáng và phong cách để FLUX hiểu rõ ý bạn.", "Describe the subject, setting, lighting and style so FLUX can follow your idea.")}</p>
+          <h2>Viết prompt cho rõ ý</h2>
+          <p>Mô tả chủ thể, bối cảnh, ánh sáng và phong cách để FLUX hiểu rõ ý bạn.</p>
           <button type="button" className="studio-button studio-button--subtle studio-guide-card__button"
-            aria-haspopup="dialog" onClick={() => { onNavigate?.(); onPromptGuide(); }}>{t("Hướng dẫn tạo ảnh", "Image generation guide")}</button>
+            aria-haspopup="dialog" onClick={() => { onNavigate?.(); onPromptGuide(); }}>Hướng dẫn tạo ảnh</button>
         </section>}
       </div>}
     </>
@@ -165,7 +163,6 @@ export default function DashboardLayout({
   onPromptGuide,
   sidebarUsage,
 }: Props) {
-  const { english, setEnglish, t } = useLanguage();
   const fetchedUsage = useResource<UsageRecord>(sidebarUsage || UI_PREVIEW || activeItem === "create" ? null : "/usage/me");
   const [user, setUser] = useState<UserProfile | null>(null);
   const [accountError, setAccountError] = useState("");
@@ -275,7 +272,7 @@ export default function DashboardLayout({
             <Icon name="menu" />
           </button>
           {activeItem === "create" && <>
-            <span className="studio-topbar__workspace-title">{t("Tạo ảnh", "Create image")}</span>
+            <span className="studio-topbar__workspace-title">Tạo ảnh</span>
             <div className="studio-topbar__navigation"><SidebarContent {...sidebarProps} /></div>
           </>}
           {showSearch && (
@@ -296,7 +293,7 @@ export default function DashboardLayout({
                   onChange={(event) => { onSearch(event.target.value); setSearchOpen(true); }}
                   maxLength={120}
                   aria-label="Tìm ảnh cảm hứng và ảnh đã lưu"
-                  placeholder={t("Tìm ảnh cảm hứng hoặc ảnh đã lưu…", "Search inspiration or saved images…")}
+                  placeholder="Tìm ảnh cảm hứng hoặc ảnh đã lưu…"
                 />
                 {search ? (
                   <button
@@ -328,7 +325,7 @@ export default function DashboardLayout({
                 <ProfileAvatar className="account-avatar" displayName={user?.displayName ?? null} avatarUrl={user?.avatarUrl} />
                 <span className="account-menu__name">
                   <strong title={user?.displayName}>{user?.displayName ?? "Tài khoản"}</strong>
-                  <small>{t("Không gian cá nhân", "Personal workspace")}</small>
+                  <small>Không gian cá nhân</small>
                 </span>
                 <Icon name="chevron" size={16} />
               </summary>
@@ -342,22 +339,14 @@ export default function DashboardLayout({
                   {activeItem === "create" && <ThemeToggle />}
                 </div>
                 <div className="account-menu__actions">
-                <label className="account-menu__action account-menu__language">
-                  <Icon name="globe" size={18} />
-                  <span>{t("Ngôn ngữ", "Language")}</span>
-                  <select value={english ? "en" : "vi"} onChange={(event) => setEnglish(event.target.value === "en")}>
-                    <option value="vi" lang="vi">Tiếng Việt</option>
-                    <option value="en" lang="en">English</option>
-                  </select>
-                </label>
-                <a className="account-menu__action" href="/app/settings"><Icon name="settings" size={18} /> {t("Cài đặt tài khoản", "Account settings")}</a>
+                <a className="account-menu__action" href="/app/settings"><Icon name="settings" size={18} /> {"Cài đặt tài khoản"}</a>
                 <button
                   className="account-menu__action account-menu__logout"
                   disabled={loggingOut}
                   onClick={logout}
                 >
                   <Icon name="arrow" size={18} />
-                  {loggingOut ? t("Đang đăng xuất…", "Signing out…") : t("Đăng xuất", "Sign out")}
+                  {loggingOut ? "Đang đăng xuất…" : "Đăng xuất"}
                 </button>
                 </div>
                 {accountError && <p className="account-menu__error" role="alert">{accountError}</p>}

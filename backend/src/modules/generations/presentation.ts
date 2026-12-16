@@ -79,25 +79,6 @@ const directions: Record<Presentation["style"], string> = {
   fairytale: "Fairytale setting: an enchanted world with glowing fireflies, magical flowers and softly luminous woodland details surrounding the main subject. Keep the original subjects, actions and spatial relationships recognizable. Follow the requested composition and integrate the magical details around those subjects. Scene description: ",
   space: "Outer-space setting: keep the main subject fully recognizable on the surface of an alien moon or planet, with a large ringed planet, distant stars and colorful nebulae clearly visible in the sky. Preserve the described subjects, actions and spatial relationships, and follow the requested composition. Scene description: ",
 };
-/** Removes known rendering instructions from older translated jobs. */
-export function legacyTranslatedScene(prompt: string, style: unknown): string {
-  const preset = IMAGE_STYLES.find((value) => value === style) ?? "none";
-  const direction = directions[preset];
-  let scene = prompt;
-  if (preset === "tet" || preset === "spring" || preset === "summer") {
-    if (scene.endsWith(direction)) scene = scene.slice(0, -direction.length);
-  } else if (direction && scene.startsWith(direction)) {
-    scene = scene.slice(direction.length);
-  }
-  if (preset === "oil-painting" && scene.endsWith(OIL_PAINTING_FINISH)) {
-    scene = scene.slice(0, -OIL_PAINTING_FINISH.length);
-  }
-  scene = scene.trimEnd();
-  if (scene.endsWith(FULL_SUBJECT_FRAMING)) scene = scene.slice(0, -FULL_SUBJECT_FRAMING.length);
-  if (scene.startsWith(WATERCOLOR_DIRECTION)) scene = scene.slice(WATERCOLOR_DIRECTION.length);
-  return scene.trim();
-}
-
 export function applyImageStyle(prompt: string, style: Presentation["style"]): string {
   const direction = directions[style];
   const scene = fullSubjectFraming(style === "oil-painting" ? oilMediumScene(prompt) : prompt);

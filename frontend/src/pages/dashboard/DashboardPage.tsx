@@ -1,4 +1,3 @@
-import { useLanguage } from "../../services/language";
 import { useEffect, useRef, useState } from "react";
 import { type AspectRatio, type ImageStyle } from "../../domain/generationOptions";
 import DashboardLayout from "../../layouts/DashboardLayout";
@@ -6,11 +5,11 @@ import DashboardSearchResults from "../../components/dashboard/DashboardSearchRe
 import ArtworkMotion from "../../components/ui/ArtworkMotion";
 import AnimatedWelcomeArtwork from "../../components/dashboard/AnimatedWelcomeArtwork";
 import PromptEditor from "../../components/create/PromptEditor";
-import { englishStatusLabels, modelLabel, statusLabels } from "../../components/create/TimelineEntry";
+import { modelLabel, statusLabels } from "../../components/create/TimelineEntry";
 import CreationGallery from "../../components/dashboard/CreationGallery";
 import ReferenceArtwork from "../../components/dashboard/ReferenceArtwork";
 import Icon from "../../components/ui/Icon";
-import { localizedArtworks, type DemoArtwork } from "./dashboardData";
+import { demoArtworks, type DemoArtwork } from "./dashboardData";
 import { UI_PREVIEW } from "../../services/uiPreview";
 import { restorePending, type PendingGeneration } from "../../services/pendingGeneration";
 import type { UserProfile } from "../../services/api";
@@ -32,16 +31,15 @@ const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeSt
 const durationLabel = (ms: number | null | undefined) => ms == null ? "—" : numberFormat.format(ms / 1000) + " giây";
 
 function RecentImage({ image, duration }: { image: ImageRecord; duration?: number | null }) {
-  const { english } = useLanguage();
   const [broken, setBroken] = useState(false);
   const href = "/app/images/" + encodeURIComponent(image.id);
   return <article className="dashboard-recent-image">
     <a href={href} aria-label={"Xem ảnh: " + image.title}>
       {broken ? <div className="dashboard-thumb-error"><Icon name="image" size={24} /><span>Không tải được ảnh</span></div> :
-        <img className="dashboard-live-thumb" src={image.contentUrl} alt={english ? image.titleEnglish ?? image.title : image.title} loading="lazy" onError={() => setBroken(true)} />}
+        <img className="dashboard-live-thumb" src={image.contentUrl} alt={image.title} loading="lazy" onError={() => setBroken(true)} />}
     </a>
     <div className="dashboard-recent-image__caption">
-      <a className="dashboard-truncate" href={href} title={english ? image.titleEnglish ?? image.title : image.title}>{english ? image.titleEnglish ?? image.title : image.title}</a>
+      <a className="dashboard-truncate" href={href} title={image.title}>{image.title}</a>
       <p className="dashboard-metadata">
         {image.model && <span>{modelLabel(image.model)}</span>}
         <span>{image.width} × {image.height}</span>
@@ -52,8 +50,6 @@ function RecentImage({ image, duration }: { image: ImageRecord; duration?: numbe
 }
 
 export default function DashboardPage() {
-  const { english, t } = useLanguage();
-  const demoArtworks = localizedArtworks(english);
   const recent = useResource<Page<ImageRecord>>("/images?limit=4");
   const stats = useResource<StatsRecord>("/stats/me");
   const usage = useResource<UsageRecord>(UI_PREVIEW ? null : "/usage/me");
@@ -267,14 +263,14 @@ export default function DashboardPage() {
     >
       <div className="dashboard-workbench">
         <header className="dashboard-overview">
-          <h1>{t("Tổng quan", "Overview")}</h1>
+          <h1>Tổng quan</h1>
           {!UI_PREVIEW && <ul className="dashboard-overview__stats" aria-label="Tình hình sử dụng">
             <li><span className="dashboard-service-dot" data-health={backendHealthy === null ? undefined : backendHealthy ? "up" : "down"} />
-              Backend <strong>{backendHealthy === null ? t("Đang kiểm tra", "Checking") : backendHealthy ? t("Đang phản hồi", "Online") : t("Không xác nhận được", "Unavailable")}</strong></li>
-            <li>FLUX API <strong>{usage.error || !usage.data ? t("Chưa xác nhận", "Unknown") : usage.data.configured ? t("Đã cấu hình", "Configured") : t("Chưa cấu hình", "Not configured")}</strong></li>
-            <li>{t("Ảnh đã lưu", "Saved images")} <strong>{stats.data?.totals.savedImages ?? "—"}</strong></li>
-            <li>{t("Dung lượng", "Storage")} <strong>{stats.data ? numberFormat.format(stats.data.totals.bytes / 1024 ** 2) + " MB" : "—"}</strong></li>
-            <li>{t("Thời gian tạo TB", "Mean generation time")} <strong>{durationLabel(stats.data?.averageDurationMs)}</strong></li>
+              Backend <strong>{backendHealthy === null ? "Đang kiểm tra" : backendHealthy ? "Đang phản hồi" : "Không xác nhận được"}</strong></li>
+            <li>FLUX API <strong>{usage.error || !usage.data ? "Chưa xác nhận" : usage.data.configured ? "Đã cấu hình" : "Chưa cấu hình"}</strong></li>
+            <li>{"Ảnh đã lưu"} <strong>{stats.data?.totals.savedImages ?? "—"}</strong></li>
+            <li>{"Dung lượng"} <strong>{stats.data ? numberFormat.format(stats.data.totals.bytes / 1024 ** 2) + " MB" : "—"}</strong></li>
+            <li>{"Thời gian tạo TB"} <strong>{durationLabel(stats.data?.averageDurationMs)}</strong></li>
           </ul>}
         </header>
         <div className="dashboard-workbench__body">
@@ -309,12 +305,12 @@ export default function DashboardPage() {
             <ReferenceArtwork region={{ x: 788, y: 72, width: 391, height: 250 }}
               label="Cô gái và sứa phát quang" className="dashboard-motion-art__image" loading="eager" />
             <ArtworkMotion variant="dashboard" />
-            <figcaption>{t("Ảnh minh họa", "Illustration")}</figcaption>
+            <figcaption>Ảnh minh họa</figcaption>
           </figure>
         </div>
       </div>
-      <div className="dashboard-sample-chips" role="group" aria-label={t("Dùng prompt mẫu", "Use an example prompt")}>
-        <span>{t("Dùng prompt mẫu", "Use an example prompt")}</span>
+      <div className="dashboard-sample-chips" role="group" aria-label="Dùng prompt mẫu">
+        <span>Dùng prompt mẫu</span>
         {demoArtworks.slice(0, 3).map(artwork => <button key={artwork.id} type="button"
           className="studio-button studio-button--subtle" onClick={() => usePrompt(artwork.prompt)}>{artwork.title}</button>)}
       </div>
@@ -325,11 +321,11 @@ export default function DashboardPage() {
 
       <section className="dashboard-section" aria-labelledby="recent-live-title">
         <header className="dashboard-section__header">
-          <h2 id="recent-live-title">{t("Ảnh gần đây", "Recent images")}</h2>
-          <a className="studio-button studio-button--subtle" href="/app/library">{t("Xem thư viện", "View library")}</a>
+          <h2 id="recent-live-title">Ảnh gần đây</h2>
+          <a className="studio-button studio-button--subtle" href="/app/library">Xem thư viện</a>
         </header>
-        {recent.error ? <p role="alert">{recent.error}</p> : recent.loading ? <p role="status">{t("Đang tải ảnh…", "Loading images…")}</p>
-          : !recent.data?.items.length ? <p>{t("Chưa có ảnh đã lưu.", "No saved images yet.")}</p> :
+        {recent.error ? <p role="alert">{recent.error}</p> : recent.loading ? <p role="status">Đang tải ảnh…</p>
+          : !recent.data?.items.length ? <p>Chưa có ảnh đã lưu.</p> :
           <div className="dashboard-recent-grid">
             {recent.data.items.map(image => <RecentImage key={image.id} image={image} duration={recentDurations.get(image.generationId)} />)}
           </div>}
@@ -337,18 +333,18 @@ export default function DashboardPage() {
 
       <section className="dashboard-section" aria-labelledby="recent-history-title">
         <header className="dashboard-section__header">
-          <h2 id="recent-history-title">{t("Lần tạo gần đây", "Recent generations")}</h2>
+          <h2 id="recent-history-title">Lần tạo gần đây</h2>
           <a className="studio-button studio-button--subtle" href="/app/history">Xem lịch sử</a>
         </header>
-        {history.error ? <p role="alert">{history.error}</p> : history.loading && !history.data ? <p role="status">{t("Đang tải lịch sử…", "Loading history…")}</p>
-          : !history.data?.items.length ? <p>{t("Chưa có lần tạo ảnh nào.", "No generations yet.")}</p> :
+        {history.error ? <p role="alert">{history.error}</p> : history.loading && !history.data ? <p role="status">Đang tải lịch sử…</p>
+          : !history.data?.items.length ? <p>Chưa có lần tạo ảnh nào.</p> :
           <div className="dashboard-history-wrap" tabIndex={0} role="region" aria-label="Bảng lần tạo gần đây">
             <table className="dashboard-history">
-              <thead><tr><th scope="col">{t("Mô tả", "Prompt")}</th><th scope="col">Model</th><th scope="col">{t("Trạng thái", "Status")}</th><th scope="col">Thời gian</th><th scope="col">{t("Ngày tạo", "Created")}</th></tr></thead>
+              <thead><tr><th scope="col">Mô tả</th><th scope="col">Model</th><th scope="col">Trạng thái</th><th scope="col">Thời gian</th><th scope="col">Ngày tạo</th></tr></thead>
               <tbody>{history.data.items.map(job => <tr key={job.id}>
-                <td><a className="dashboard-truncate" href={"/app/history?job=" + encodeURIComponent(job.id)} title={english ? job.promptEnglish ?? job.prompt : job.prompt}>{english ? job.promptEnglish ?? job.prompt : job.prompt}</a></td>
+                <td><a className="dashboard-truncate" href={"/app/history?job=" + encodeURIComponent(job.id)} title={job.prompt}>{job.prompt}</a></td>
                 <td className="dashboard-metadata">{job.model ? modelLabel(job.model) : "—"}</td>
-                <td><span className={"dashboard-job-status dashboard-job-status--" + job.status}>{(english ? englishStatusLabels : statusLabels)[job.status]}</span></td>
+                <td><span className={"dashboard-job-status dashboard-job-status--" + job.status}>{statusLabels[job.status]}</span></td>
                 <td className="dashboard-metadata">{durationLabel(job.durationMs)}</td>
                 <td className="dashboard-metadata">{Number.isFinite(Date.parse(job.createdAt)) ? dateFormat.format(new Date(job.createdAt)) : "—"}</td>
               </tr>)}</tbody>
@@ -411,12 +407,12 @@ export default function DashboardPage() {
       <dialog className="welcome-dialog" ref={welcomeDialog} aria-label="Khám phá FLUX Studio"
         onCancel={(event) => { event.preventDefault(); closeWelcome(); }}
         onClick={(event) => { if (event.target === event.currentTarget) closeWelcome(); }}>
-        <button type="button" className="welcome-dialog__close studio-icon-button" aria-label={t("Đóng", "Close")} onClick={closeWelcome}><Icon name="close" size={18} /></button>
+        <button type="button" className="welcome-dialog__close studio-icon-button" aria-label="Đóng" onClick={closeWelcome}><Icon name="close" size={18} /></button>
         {welcomeOpen && <AnimatedWelcomeArtwork />}
         <div className="welcome-dialog__footer">
           <span>Minh họa quy trình tạo ảnh.</span>
           <button type="button" className="studio-button studio-button--subtle" disabled={locked}
-            onClick={() => usePrompt(t("Một chú mèo cam mặc đồ phi hành gia đứng trên mặt trăng, phía sau là bầu trời đầy sao. Ánh sáng dịu từ bên trái, góc máy cận cảnh. Ảnh chân thực, rõ chi tiết bộ đồ và bộ lông.", "An orange cat in a spacesuit stands on the Moon against a starry sky. Soft light from the left, close-up, realistic fur and suit details."))}>{t("Dùng prompt mẫu", "Use an example prompt")}</button>
+            onClick={() => usePrompt("Một chú mèo cam mặc đồ phi hành gia đứng trên mặt trăng, phía sau là bầu trời đầy sao. Ánh sáng dịu từ bên trái, góc máy cận cảnh. Ảnh chân thực, rõ chi tiết bộ đồ và bộ lông.")}>Dùng prompt mẫu</button>
         </div>
       </dialog>
       {promptToast && <div className="dashboard-prompt-toast">

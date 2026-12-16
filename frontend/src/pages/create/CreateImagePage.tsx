@@ -1,4 +1,3 @@
-import { useLanguage } from "../../services/language";
 import { useEffect, useRef, useState } from "react";
 import type { AspectRatio, ImageStyle } from "../../domain/generationOptions";
 import DashboardLayout from "../../layouts/DashboardLayout";
@@ -9,7 +8,7 @@ import ThreadTimeline from "../../components/create/ThreadTimeline";
 import MotionComposer, { type MotionSource } from "../../components/create/MotionComposer";
 import PrivateImage from "../../components/library/PrivateImage";
 import ReferenceArtwork from "../../components/dashboard/ReferenceArtwork";
-import { localizedArtworks } from "../dashboard/dashboardData";
+import { demoArtworks } from "../dashboard/dashboardData";
 import type { VideoSummary } from "../../services/videos";
 import { validatePrompt } from "../../domain/prompt";
 import "./CreateImagePage.css";
@@ -45,8 +44,7 @@ function submitErrorMessage(reason: unknown) {
 }
 
 export default function CreateImagePage({ threadId: initialThreadId }: { threadId: string | null }) {
-  const { english, t } = useLanguage();
-  const promptExamples = localizedArtworks(english).filter(({ id }) => ["mountains", "cat", "city"].includes(id));
+  const promptExamples = demoArtworks.filter(({ id }) => ["mountains", "cat", "city"].includes(id));
   const profile = useResource<{ user: UserProfile }>("/auth/me");
   const [threadId, setThreadId] = useState(initialThreadId);
   const threads = useThreadList();
@@ -283,7 +281,7 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
   };
   // Rendered once per sidebar instance (desktop column, mobile drawer), so ids carry the prefix.
   const selectedThread = threads.threads.find((thread) => thread.id === threadId) ?? timeline.thread;
-  const title = selectedThread ? (english ? selectedThread.titleEnglish ?? selectedThread.title : selectedThread.title) : t("Cuộc mới", "New conversation");
+  const title = selectedThread?.title ?? "Cuộc mới";
   const lockReason = posting ? "Đang gửi yêu cầu…"
     : threadBusy ? "Lần tạo trong cuộc này chưa xong. Bạn có thể gửi tiếp khi ảnh đã xong, hoặc tạo ở cuộc khác."
       : "";
@@ -335,8 +333,8 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
           onClick={(event) => { if (event.target === event.currentTarget) drawer.current?.close(); }}
           onClose={() => drawerButton.current?.focus()}>
           <div className="chat-create__drawer-head">
-            <strong>{t("Cuộc trò chuyện", "Conversations")}</strong>
-            <button type="button" className="studio-icon-button" aria-label={t("Đóng danh sách cuộc", "Close conversations")} onClick={() => drawer.current?.close()}>
+            <strong>Cuộc trò chuyện</strong>
+            <button type="button" className="studio-icon-button" aria-label="Đóng danh sách cuộc" onClick={() => drawer.current?.close()}>
               <Icon name="close" size={18} />
             </button>
           </div>
@@ -345,7 +343,7 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
         <section className="chat-create__main" aria-labelledby="create-page-title">
           <header className="chat-create__header">
             <button ref={drawerButton} type="button" className="studio-icon-button chat-create__drawer-toggle"
-              aria-label={t("Mở danh sách cuộc", "Open conversations")} onClick={() => drawer.current?.showModal()}>
+              aria-label="Mở danh sách cuộc" onClick={() => drawer.current?.showModal()}>
               <Icon name="menu" size={18} />
             </button>
             <button type="button" className="studio-icon-button chat-create__threads-toggle"
@@ -359,36 +357,36 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
               data-level={quotaExhausted ? "empty" : quota && quota.remainingToday <= 3 ? "low" : undefined}
               title={resetLabel ? "Đặt lại lúc " + resetLabel + " (giờ Việt Nam)" : undefined}>
               <Icon name="bolt" size={16} />
-              {quota ? <><span>{quotaExhausted ? t("Hết lượt hôm nay", "Daily limit reached") : t("Còn " + quota.remainingToday + " lượt", quota.remainingToday + " remaining")}</span>
-                <small>{quota.acceptedToday}/{quota.grantedToday} {t("đã nhận", "used")}</small></>
-                : <span>{usage.error ? t("Chưa tải được lượt", "Could not load quota") : t("Đang tải lượt…", "Loading quota…")}</span>}
+              {quota ? <><span>{quotaExhausted ? "Hết lượt hôm nay" : "Còn " + quota.remainingToday + " lượt"}</span>
+                <small>{quota.acceptedToday}/{quota.grantedToday} {"đã nhận"}</small></>
+                : <span>{usage.error ? "Chưa tải được lượt" : "Đang tải lượt…"}</span>}
             </div>}
             {UI_PREVIEW && <span className="create-demo-label"><Icon name="info" size={13} />Xem thử giao diện</span>}
           </header>
           {timeline.notFound ? (
             <div className="chat-state" role="status">
               <Icon name="info" size={20} />
-              <h2>{t("Không tìm thấy cuộc tạo ảnh", "Conversation not found")}</h2>
+              <h2>Không tìm thấy cuộc tạo ảnh</h2>
               <p>{UI_PREVIEW ? "Chế độ xem thử không có dữ liệu cuộc." : "Cuộc không tồn tại, đã bị ẩn hoặc không thuộc tài khoản hiện tại."}</p>
-              <a className="studio-button studio-button--subtle" href="/app/create">{t("Bắt đầu cuộc mới", "Start a new conversation")}</a>
+              <a className="studio-button studio-button--subtle" href="/app/create">Bắt đầu cuộc mới</a>
             </div>
           ) : timeline.loading ? (
-            <div className="chat-state" role="status"><span className="create-spinner chat-entry__spinner" aria-hidden="true" /><p>{t("Đang tải cuộc…", "Loading conversation…")}</p></div>
+            <div className="chat-state" role="status"><span className="create-spinner chat-entry__spinner" aria-hidden="true" /><p>Đang tải cuộc…</p></div>
           ) : timeline.error && !timeline.thread ? (
             <div className="chat-state" role="alert">
-              <Icon name="info" size={20} /><h2>{t("Không tải được cuộc", "Could not load conversation")}</h2><p>{timeline.error}</p>
-              <button type="button" className="studio-button studio-button--subtle" onClick={timeline.reload}>{t("Thử lại", "Try again")}</button>
+              <Icon name="info" size={20} /><h2>Không tải được cuộc</h2><p>{timeline.error}</p>
+              <button type="button" className="studio-button studio-button--subtle" onClick={timeline.reload}>Thử lại</button>
             </div>
           ) : threadId === null ? (
             <div className="chat-start">
               <div className="chat-start__editor">
-                <h2>{t("Tạo ảnh từ mô tả", "Create an image from a prompt")}</h2>
+                <h2>Tạo ảnh từ mô tả</h2>
                 {legacyJobError && <p role="alert">{legacyJobError} <a className="create-side-link" href="/app/history">Mở lịch sử</a></p>}
                 {composer}
               </div>
               <section className="chat-start__samples" aria-labelledby="chat-samples-title">
-                <h2 id="chat-samples-title">{t("Prompt mẫu", "Example prompts")}</h2>
-                <p>{hasCustomPrompt ? t("Xóa mô tả hiện tại để dùng mẫu.", "Clear your prompt to use an example.") : t("Ảnh minh họa", "Illustrations")}</p>
+                <h2 id="chat-samples-title">Prompt mẫu</h2>
+                <p>{hasCustomPrompt ? "Xóa mô tả hiện tại để dùng mẫu." : "Ảnh minh họa"}</p>
                 <div className="chat-start__sample-list">
                   {promptExamples.map((example) => (
                     <button key={example.id} type="button" className="chat-start__sample"
@@ -417,29 +415,29 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
                 setScrollToLatest(value => value + 1);
               }} seedImage={timeline.seedImage} seedDeleted={timeline.seedDeleted}
               empty={
-                <div className="chat-state"><p>{t("Nhập mô tả để tạo ảnh đầu tiên trong cuộc này.", "Enter a prompt to create the first image in this conversation.")}</p></div>
+                <div className="chat-state"><p>Nhập mô tả để tạo ảnh đầu tiên trong cuộc này.</p></div>
               } />
           )}
         </section>
         {!UI_PREVIEW && (
           <aside className="chat-recent" aria-labelledby="chat-recent-title">
-            <h2 id="chat-recent-title">{t("Ảnh gần đây", "Recent images")}</h2>
+            <h2 id="chat-recent-title">Ảnh gần đây</h2>
             {recent.error ? (
               <div className="chat-recent__status" role="status">
-                <p>{t("Không tải được ảnh.", "Could not load images.")}</p>
-                <button type="button" className="studio-button studio-button--subtle" onClick={recent.reload}>{t("Thử lại", "Try again")}</button>
+                <p>Không tải được ảnh.</p>
+                <button type="button" className="studio-button studio-button--subtle" onClick={recent.reload}>Thử lại</button>
               </div>
             ) : recent.data?.items.length ? (
               <ul className="chat-recent__list">
                 {recent.data.items.map((image) => (
                   <li key={image.id}>
-                    <PrivateImage className="chat-recent__thumb" src={image.contentUrl} title={(english ? image.titleEnglish ?? image.title : image.title) || "Ảnh đã tạo"}
+                    <PrivateImage className="chat-recent__thumb" src={image.contentUrl} title={image.title || "Ảnh đã tạo"}
                       href={"/app/images/" + encodeURIComponent(image.id)} />
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="chat-recent__status" role="status">{recent.loading ? t("Đang tải ảnh…", "Loading images…") : t("Chưa có ảnh đã lưu.", "No saved images yet.")}</p>
+              <p className="chat-recent__status" role="status">{recent.loading ? "Đang tải ảnh…" : "Chưa có ảnh đã lưu."}</p>
             )}
           </aside>
         )}

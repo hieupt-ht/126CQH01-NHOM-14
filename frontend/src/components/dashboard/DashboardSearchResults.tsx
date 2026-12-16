@@ -1,9 +1,8 @@
-import { useLanguage } from "../../services/language";
 import { useEffect, useState } from "react";
 import { api } from "../../services/api";
 import type { ImageRecord, Page } from "../../services/resources";
 import { UI_PREVIEW } from "../../services/uiPreview";
-import { localizedArtworks, type DemoArtwork } from "../../pages/dashboard/dashboardData";
+import { demoArtworks, type DemoArtwork } from "../../pages/dashboard/dashboardData";
 import ReferenceArtwork from "./ReferenceArtwork";
 import "./DashboardSearchResults.css";
 
@@ -17,7 +16,6 @@ export default function DashboardSearchResults({query, onSelect}: {
   query: string;
   onSelect: (artwork: DemoArtwork) => void;
 }) {
-  const { english, t } = useLanguage();
   const [result, setResult] = useState<{ query: string; images: ImageRecord[]; error: boolean }>();
   useEffect(() => {
     if (UI_PREVIEW || !normalize(query)) return;
@@ -37,7 +35,7 @@ export default function DashboardSearchResults({query, onSelect}: {
 
   const term = normalize(query);
   if (!term) return null;
-  const inspiration = localizedArtworks(english).filter(artwork =>
+  const inspiration = demoArtworks.filter(artwork =>
     [artwork.title, artwork.category, artwork.prompt].some(value => normalize(value).includes(term))
   ).slice(0, resultLimit);
   const library = result?.query === query ? result : undefined;
@@ -46,7 +44,7 @@ export default function DashboardSearchResults({query, onSelect}: {
   const loading = !UI_PREVIEW && !library;
   const hasResults = images.length > 0 || inspiration.length > 0;
 
-  return <div className="dashboard-search-results" aria-label={t("Kết quả tìm ảnh", "Image search results")}>
+  return <div className="dashboard-search-results" aria-label="Kết quả tìm ảnh">
     {hasResults && <ul>
       {inspiration.map(artwork => <li key={"sample-" + artwork.id}>
         <button type="button" className="dashboard-search-results__item" onClick={() => onSelect(artwork)}>
@@ -57,13 +55,13 @@ export default function DashboardSearchResults({query, onSelect}: {
       {images.map(image => <li key={"saved-" + image.id}>
         <a className="dashboard-search-results__item" href={"/app/images/" + encodeURIComponent(image.id)}>
           <img className="dashboard-search-results__thumb" src={image.contentUrl} alt="" loading="lazy" decoding="async" />
-          <strong>{english ? image.titleEnglish ?? image.title : image.title}</strong>
+          <strong>{image.title}</strong>
         </a>
       </li>)}
     </ul>}
-    {loading ? <p role="status">{t("Đang tìm ảnh…", "Searching for images…")}</p>
-      : library?.error ? <p role="status">{t("Chưa tải được toàn bộ kết quả. Vui lòng thử lại.", "Some results could not be loaded. Try again.")}</p>
-      : !hasResults ? <p role="status">{t("Không tìm thấy ảnh phù hợp. Hãy thử từ khóa khác.", "No matching images. Try another keyword.")}</p>
+    {loading ? <p role="status">Đang tìm ảnh…</p>
+      : library?.error ? <p role="status">Chưa tải được toàn bộ kết quả. Vui lòng thử lại.</p>
+      : !hasResults ? <p role="status">Không tìm thấy ảnh phù hợp. Hãy thử từ khóa khác.</p>
       : null}
   </div>;
 }
