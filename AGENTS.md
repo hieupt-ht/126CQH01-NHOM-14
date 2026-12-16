@@ -26,7 +26,7 @@ Bộ baseline là tài liệu, không phải bằng chứng runtime đã đổi;
 - Backend foundation đã có scaffold cho Node.js + Express + TypeScript, Mongoose, cấu hình môi trường, kết nối MongoDB, health/error handling và 5 model. Điều này không chứng minh MongoDB đã kết nối thành công hoặc các luồng nghiệp vụ đã hoạt động.
 - Kiến trúc backend hiện hành: MongoDB + Mongoose, `/api/v1`, JWT trong HttpOnly cookie với MongoDB revocation, FLUX/Cloudflare và Cloudinary authenticated theo technical baseline mới nhất. Phần mô tả Gemini/local ở dưới là lịch sử nếu có xung đột.
 - Canonical product requirements: GitHub Issue #1 và `PRD.md` trong repository.
-- Canonical visual requirements: `writing-block.md`, Rule `FLUX-UI-001`, theme `Midnight Aurora`.
+- Canonical visual requirements: `writing-block.md`, Rule `FLUX-UI-001`, graphite dark and warm light with orange actions.
 
 Không coi scaffold hiện tại là bằng chứng rằng database, authentication, provider AI hoặc storage đã hoạt động.
 
@@ -65,7 +65,7 @@ Phân loại mọi quyết định trong báo cáo là `CONFIRMED`, `PROPOSAL` h
 ## 5. UI and UX rules
 
 - `writing-block.md` là single source of truth cho palette và visual language. Không hardcode màu ngoài token root, không tạo theme khác.
-- Giữ tone Midnight Aurora: nền navy tối, surface tối, accent tím–xanh–cyan có kiểm soát; artwork là điểm nhấn.
+- Dùng nền graphite ở giao diện tối, nền kem và trắng ở giao diện sáng, cam cho hành động chính. Ảnh là điểm nhấn.
 - Layout phải responsive, không overflow ngang; interactive control phải dùng được bằng keyboard và có focus rõ.
 - Luôn xử lý loading, empty, error, success, queued, processing, saving, failed và needs_review khi màn hình liên quan.
 - Không tạo control giả: không thêm search, light mode, bell, style dropdown, multi-image hoặc Advanced nếu backend/Issue chưa xác nhận.
