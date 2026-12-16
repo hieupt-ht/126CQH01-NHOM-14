@@ -135,23 +135,41 @@ export default function AccountSettingsPage() {
   const [avatarSaving, setAvatarSaving] = useState(false);
   const [avatarMessage, setAvatarMessage] = useState("");
   const [avatarError, setAvatarError] = useState(false);
+  useEffect(() => {
+    if (!avatarMessage || avatarError) return;
+    const timer = window.setTimeout(() => setAvatarMessage(""), 2000);
+    return () => window.clearTimeout(timer);
+  }, [avatarMessage, avatarError]);
   const avatarInput = useRef<HTMLInputElement>(null);
+  const avatarControl = useRef<HTMLDivElement>(null);
+  const avatarButton = useRef<HTMLButtonElement>(null);
+  const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
   const avatarInFlight = useRef(false);
+  useEffect(() => {
+    if (!avatarMenuOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !avatarControl.current?.contains(event.target)) setAvatarMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [avatarMenuOpen]);
   useEffect(() => {
     if (!avatarFile) { setAvatarPreview(null); return; }
     const url = URL.createObjectURL(avatarFile); setAvatarPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [avatarFile]);
-  const saveAvatar = async () => {
-    if (!avatarFile || avatarInFlight.current || saveStatus === "saving") return;
+  const saveAvatar = async (file: File | null) => {
+    if (avatarInFlight.current || saveStatus === "saving") return;
     avatarInFlight.current = true; setAvatarSaving(true); setAvatarMessage(""); setAvatarError(false);
     try {
-      const result = await api<{ user: UserProfile }>("/users/me/avatar", { method: "PUT", headers: { "Content-Type": avatarFile.type }, body: avatarFile });
+      const result = await api<{ user: UserProfile }>("/users/me/avatar", file
+        ? { method: "PUT", headers: { "Content-Type": file.type }, body: file }
+        : { method: "DELETE" });
       setProfile(result.user); setProfileRefreshKey(value => value + 1); setAvatarFile(null);
       if (avatarInput.current) avatarInput.current.value = "";
-      setAvatarMessage("Đã cập nhật ảnh đại diện.");
+      setAvatarMessage(file ? "Đã cập nhật ảnh đại diện." : "Đã gỡ ảnh đại diện.");
     } catch (error) {
-      setAvatarError(true); setAvatarMessage(error instanceof Error ? error.message : "Không lưu được ảnh đại diện.");
+      setAvatarError(true); setAvatarMessage(error instanceof Error ? error.message : "Không cập nhật được ảnh đại diện.");
     } finally { avatarInFlight.current = false; setAvatarSaving(false); }
   };
   const displayNameInput = useRef<HTMLInputElement>(null);
@@ -242,7 +260,7 @@ export default function AccountSettingsPage() {
           <div>
             <span className="section-eyebrow">CÀI ĐẶT TÀI KHOẢN</span>
             <h1>Cài đặt tài khoản</h1>
-            <p>Quản lý thông tin hồ sơ và theo dõi hạn mức sử dụng của bạn.</p>
+            <p>Đổi tên hiển thị, cập nhật ảnh đại diện và xem email đăng nhập.</p>
           </div>
         </header>
 
@@ -275,26 +293,53 @@ export default function AccountSettingsPage() {
 
             {account.loading && !profile.displayName ? <ProfileSkeleton /> : <>
             <div className="profile-identity">
-              <ProfileAvatar className="settings-avatar" displayName={profile.displayName} avatarUrl={avatarPreview ?? profile.avatarUrl} />
+              <div className="settings-avatar-control" ref={avatarControl}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) setAvatarMenuOpen(false);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && avatarMenuOpen) {
+                    event.preventDefault();
+                    setAvatarMenuOpen(false);
+                    avatarButton.current?.focus();
+                  }
+                }}>
+                <button ref={avatarButton} type="button" className="settings-avatar-trigger"
+                  aria-label={profile.avatarUrl ? "Thao tác ảnh đại diện" : "Chọn ảnh đại diện"}
+                  aria-expanded={profile.avatarUrl ? avatarMenuOpen : undefined}
+                  aria-controls={avatarMenuOpen ? "settings-avatar-menu" : undefined}
+                  disabled={!profile.displayName || avatarSaving || saveStatus === "saving"}
+                  onClick={() => {
+                    if (profile.avatarUrl) setAvatarMenuOpen(!avatarMenuOpen);
+                    else avatarInput.current?.click();
+                  }}>
+                  <ProfileAvatar className="settings-avatar" displayName={profile.displayName} avatarUrl={avatarPreview ?? profile.avatarUrl} />
+                  <span className="settings-avatar-badge"><Icon name="camera" size={15} /></span>
+                </button>
+                {avatarMenuOpen && (
+                  <div id="settings-avatar-menu" className="settings-avatar-menu" aria-label="Thao tác ảnh đại diện">
+                    <button type="button" className="studio-button studio-button--subtle" onClick={() => {
+                      avatarButton.current?.focus();
+                      setAvatarMenuOpen(false);
+                      avatarInput.current?.click();
+                    }}><Icon name="camera" size={16} />Đổi ảnh đại diện</button>
+                    <button type="button" className="studio-button studio-button--subtle settings-avatar-remove" onClick={() => {
+                      setAvatarMenuOpen(false);
+                      void saveAvatar(null).finally(() => requestAnimationFrame(() => avatarButton.current?.focus()));
+                    }}><Icon name="trash" size={16} />Gỡ ảnh đại diện</button>
+                  </div>
+                )}
+              </div>
               <div className="profile-identity__copy">
                 <strong>{profile.displayName ?? "Chưa có tên hiển thị"}</strong>
-                <span>{avatarFile ? "Ảnh xem trước · Chưa lưu" : "Hồ sơ cá nhân"}</span>
+                {avatarFile && <span>Ảnh xem trước · Chưa lưu</span>}
               </div>
-              <button ref={editButton} type="button" className="studio-button studio-button--subtle settings-edit"
-                disabled={!profile.displayName || editing || avatarSaving || saveStatus === "saving"}
-                onClick={() => {
-                  setEditing(true); setSaveStatus("idle"); setSaveMessage(""); setTouched(false); setSubmitted(false);
-                  requestAnimationFrame(() => displayNameInput.current?.focus());
-                }}>
-                Chỉnh sửa hồ sơ
-              </button>
             </div>
 
             <div className="settings-avatar-upload">
-              <label htmlFor="settings-avatar-file">Thay ảnh avatar</label>
-              <input ref={avatarInput} id="settings-avatar-file" type="file" accept="image/png,image/jpeg,image/webp"
+              <input ref={avatarInput} hidden id="settings-avatar-file" type="file" accept="image/png,image/jpeg,image/webp"
                 disabled={!profile.displayName || avatarSaving || saveStatus === "saving"}
-                aria-describedby="settings-avatar-hint"
+                aria-describedby={avatarFile ? "settings-avatar-hint" : undefined}
                 onChange={event => {
                   const file = event.target.files?.[0]; setAvatarMessage(""); setAvatarError(false);
                   if (!file) { setAvatarFile(null); return; }
@@ -303,15 +348,20 @@ export default function AccountSettingsPage() {
                   }
                   setAvatarFile(file);
                 }} />
-              <p id="settings-avatar-hint">PNG, JPEG hoặc WebP tĩnh, tối đa 2 MB / 4096px. Ảnh hiển thị trong khung tròn.</p>
+              {avatarFile && <p id="settings-avatar-hint">PNG, JPEG hoặc WebP tĩnh, tối đa 2 MB và 4096 px mỗi chiều.</p>}
               {avatarFile && <div className="settings-avatar-actions">
-                <button type="button" className="studio-button studio-button--primary" disabled={avatarSaving || saveStatus === "saving"} aria-busy={avatarSaving} onClick={() => void saveAvatar()}>
+                <button type="button" className="studio-button studio-button--primary" disabled={avatarSaving || saveStatus === "saving"} aria-busy={avatarSaving} onClick={() => void saveAvatar(avatarFile)}>
                   {avatarSaving ? "Đang lưu ảnh…" : "Lưu ảnh đại diện"}
                 </button>
                 <button type="button" className="studio-button studio-button--subtle" disabled={avatarSaving} onClick={() => { setAvatarFile(null); setAvatarMessage(""); if (avatarInput.current) avatarInput.current.value = ""; }}>Hủy chọn ảnh</button>
               </div>}
-              {avatarMessage && <p role={avatarError ? "alert" : "status"} className={avatarError ? "settings-field__error" : "settings-avatar-success"}>{avatarMessage}</p>}
+              {avatarError && avatarMessage && <p role="alert" className="settings-field__error">{avatarMessage}</p>}
             </div>
+            {!avatarError && avatarMessage && (
+              <div className="settings-avatar-toast" role="status">
+                <Icon name="check" size={17} />{avatarMessage}
+              </div>
+            )}
 
             <form className="settings-form" onSubmit={handleSubmit} noValidate>
               <div className="settings-field">
@@ -319,9 +369,6 @@ export default function AccountSettingsPage() {
                 <div
                   className={`settings-field__control ${visibleValidationError ? "settings-field__control--invalid" : ""}`}
                 >
-                  <span className="settings-field__icon" aria-hidden="true">
-                    <Icon name="sparkles" size={17} />
-                  </span>
                   <input
                     ref={displayNameInput}
                     id="settings-display-name"
@@ -343,6 +390,15 @@ export default function AccountSettingsPage() {
                     }
                     disabled={!profile.displayName || saveStatus === "saving"}
                   />
+                  <button ref={editButton} type="button" className="studio-icon-button settings-edit"
+                    aria-label="Đổi tên hiển thị" title="Đổi tên hiển thị"
+                    disabled={!profile.displayName || editing || avatarSaving || saveStatus === "saving"}
+                    onClick={() => {
+                      setEditing(true); setSaveStatus("idle"); setSaveMessage(""); setTouched(false); setSubmitted(false);
+                      requestAnimationFrame(() => displayNameInput.current?.focus());
+                    }}>
+                    <Icon name="pencil" size={17} />
+                  </button>
                 </div>
                 {visibleValidationError ? (
                   <p
@@ -381,7 +437,7 @@ export default function AccountSettingsPage() {
                   <span className="settings-readonly-badge">Chỉ đọc</span>
                 </div>
                 <p className="settings-field__hint" id="settings-email-hint">
-                  Email đăng nhập hiện chỉ đọc. Khi chưa có ảnh avatar, hệ thống dùng chữ cái từ tên hiển thị.
+                  Email này dùng để đăng nhập.
                 </p>
               </div>
 
@@ -406,9 +462,6 @@ export default function AccountSettingsPage() {
                     setSaveStatus("idle"); setSaveMessage(""); requestAnimationFrame(() => editButton.current?.focus());
                   }}>Hủy chỉnh sửa</button>
                 </> : null}
-                <span className="settings-save-hint">
-                  {editing ? "Chỉ lưu khi tên hợp lệ và đã thay đổi." : "Nhấn Chỉnh sửa hồ sơ để cập nhật tên hiển thị."}
-                </span>
               </div>
               {saveMessage && (
                 <div
