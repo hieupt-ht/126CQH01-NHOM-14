@@ -69,6 +69,14 @@
   color: var(--accent-cyan);
 }
 
+:root[data-theme="light"] .register-login-link {
+  color: var(--accent-label);
+}
+
+:root[data-theme="light"] .register-login-link:is(:hover, :focus-visible) {
+  color: var(--accent-cyan-hover);
+}
+
 @media (min-width: 1700px) {
   .register-card {
     width: min(100%, 420px);
