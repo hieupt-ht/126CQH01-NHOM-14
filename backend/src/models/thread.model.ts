@@ -17,6 +17,20 @@ export interface Thread {
   forkedFrom: ThreadForkOrigin | null;
   seedImageId: Types.ObjectId | null;
   hiddenAt: Date | null;
+  share?: ThreadShare;
+}
+
+export interface ThreadShareEntry {
+  prompt: string;
+  imageId: Types.ObjectId | null;
+}
+
+export interface ThreadShare {
+  token: string;
+  mode: 'invited' | 'link';
+  invitedIds: Types.ObjectId[];
+  title: string;
+  entries: ThreadShareEntry[];
 }
 
 export type ThreadDocument = HydratedDocument<Thread>;
@@ -39,6 +53,19 @@ const threadSchema = new Schema<Thread>(
     forkedFrom: { type: forkOriginSchema, default: null },
     seedImageId: { type: Schema.Types.ObjectId, ref: 'Image', default: null },
     hiddenAt: { type: Date, default: null },
+    share: {
+      type: new Schema<ThreadShare>({
+        token: { type: String, required: true },
+        mode: { type: String, enum: ['invited', 'link'], required: true },
+        invitedIds: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+        title: { type: String, required: true },
+        entries: [new Schema<ThreadShareEntry>({
+          prompt: { type: String, required: true },
+          imageId: { type: Schema.Types.ObjectId, default: null },
+        }, { _id: false })],
+      }, { _id: false }),
+      select: false,
+    },
   },
   { collection: 'threads', autoIndex: false, timestamps: { createdAt: true, updatedAt: false } },
 );

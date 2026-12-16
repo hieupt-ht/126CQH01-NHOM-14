@@ -141,10 +141,10 @@ export function createThreadRouter(
   });
 
   router.delete("/:id", async (request, response) => {
-    // Hiding only sets hiddenAt; a running job keeps its lock until the worker releases it.
+    // Hiding revokes sharing. A running job keeps its lock until the worker releases it.
     const result = await ThreadModel.updateOne(
       { _id: objectId(request.params.id), userId: owner(response), hiddenAt: null },
-      { $set: { hiddenAt: new Date() } },
+      { $set: { hiddenAt: new Date() }, $unset: { share: "" } },
     );
     if (!result.matchedCount) throw notFound();
     response.status(204).end();

@@ -26,6 +26,7 @@ import type { StorageRegistry } from "../../storage/storage.js";
 import { digest } from "../../storage/storage.js";
 import { MAX_REFERENCE_IMAGE_BYTES, normalizeReferenceImage } from "../generations/reference-image.js";
 import { createThreadRouter } from "../threads/routes.js";
+import { createShareManagementRouter, createShareViewerRouter } from "../threads/sharing.js";
 import { cursorFor, jobDto, objectId, pageQuery, visibleThreadIdsOf } from "./http-helpers.js";
 
 import type { VideoExperiment } from "../video/video.js";
@@ -66,6 +67,7 @@ export function createProductRouter(
   dependencies: ProductDependencies = {},
 ) {
   const router = Router();
+  router.use("/shared-threads", createShareViewerRouter(config, dependencies.registry));
   router.use(requireOrigin(config), requireSession(config));
   router.use((request, response, next) =>
     ["GET", "HEAD", "OPTIONS"].includes(request.method)
@@ -73,6 +75,7 @@ export function createProductRouter(
       : requireCsrf(request, response, next),
   );
   const owner = (response: Response) => principal(response).user._id;
+  router.use("/threads", createShareManagementRouter(owner));
   router.use("/threads", createThreadRouter(owner, dependencies.video));
   const avatarAttempts = new Map<string, { count: number; resetAt: number }>();
   router.put("/users/me/avatar", raw({ type: ["image/png", "image/jpeg", "image/webp"], limit: MAX_AVATAR_BYTES, inflate: false }), async (request, response) => {
