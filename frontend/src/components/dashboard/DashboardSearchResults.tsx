@@ -48,7 +48,7 @@ export default function DashboardSearchResults({query, onSelect}: {
     {hasResults && <ul>
       {inspiration.map(artwork => <li key={"sample-" + artwork.id}>
         <button type="button" className="dashboard-search-results__item" onClick={() => onSelect(artwork)}>
-          <ReferenceArtwork className="dashboard-search-results__thumb" region={artwork.region} label="" />
+          <ReferenceArtwork className="dashboard-search-results__thumb" region={artwork.region} label="" loading="eager" />
           <strong>{artwork.title}</strong>
         </button>
       </li>)}
