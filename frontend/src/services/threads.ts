@@ -20,6 +20,15 @@ export function listThreads(cursor?: string): Promise<Page<ThreadRecord>> {
   return api<Page<ThreadRecord>>(withCursor("/threads", cursor));
 }
 
+export async function listPinnedThreads(ids: readonly string[], signal: AbortSignal): Promise<ThreadRecord[]> {
+  const items: ThreadRecord[] = [];
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const params = new URLSearchParams({ ids: ids.slice(offset, offset + 100).join(",") });
+    items.push(...await api<ThreadRecord[]>("/threads/pinned?" + params, { signal }));
+  }
+  return items;
+}
+
 export function getThread(id: string): Promise<ThreadRecord> {
   return api<ThreadRecord>(threadPath(id));
 }

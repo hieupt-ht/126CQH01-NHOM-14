@@ -47,8 +47,8 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
   const promptExamples = demoArtworks.filter(({ id }) => ["mountains", "cat", "city"].includes(id));
   const profile = useResource<{ user: UserProfile }>("/auth/me");
   const [threadId, setThreadId] = useState(initialThreadId);
-  const threads = useThreadList();
   const [pinned, setPinned] = usePersistentSet("flux.threads.pinned");
+  const threads = useThreadList(pinned);
   const timeline = useThreadTimeline(threadId);
   const latestSaved = timeline.entries.filter((entry) => entry.status === "succeeded" && entry.imageId).at(-1);
   const recent = useResource<Page<ImageRecord>>(

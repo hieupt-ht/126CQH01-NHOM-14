@@ -78,6 +78,17 @@ export function createThreadRouter(
     });
   });
 
+  router.get("/pinned", async (request, response) => {
+    const { ids } = parseInput(z.object({
+      ids: z.string().transform((value) => value.split(",")).pipe(
+        z.array(z.string().regex(/^[a-f0-9]{24}$/i)).min(1).max(100),
+      ),
+    }).strict(), request.query);
+    const userId = owner(response);
+    const threads = await ThreadModel.find({ _id: { $in: ids }, userId, hiddenAt: null });
+    response.json({ success: true, data: await toDtos(threads, userId) });
+  });
+
   router.get("/:id", async (request, response) => {
     const thread = await visibleThread(request.params.id, response);
     const [dto] = await toDtos([thread], owner(response));

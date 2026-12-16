@@ -225,6 +225,10 @@ test("thread API: list, read, rename, hide, fork and threadId on generations", {
     await t.test("hide while job running releases locks", async () => {
       const accepted = await data<JobItem>(await generate({ prompt: "Đang chạy thì bị ẩn" }));
       const threadId = accepted.threadId!;
+      const pinnedPath = "/threads/pinned?ids=" + threads[24]._id + "," + firstThread;
+      const pinned = await data<ThreadItem[]>(await request(pinnedPath, "GET", undefined, c));
+      assert.deepEqual(pinned.map((item) => item.id), [String(threads[24]._id)]);
+      assert.equal((await request("/threads/pinned?ids=bad", "GET", undefined, c)).status, 400);
       assert.equal((await UserModel.findById(a.id))!.activeGenerationCount, 1);
       assert.equal((await request("/threads/" + threadId, "DELETE")).status, 204);
       const hidden = await ThreadModel.findById(threadId);
