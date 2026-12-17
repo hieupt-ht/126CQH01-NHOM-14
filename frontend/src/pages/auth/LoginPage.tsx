@@ -7,6 +7,7 @@ import loginArtwork from "../../assets/auth/login-aurora.png";
 import "./LoginPage.css";
 import { api } from "../../services/api";
 import { UI_PREVIEW } from "../../services/uiPreview";
+import { sharedThreadPath, validShareToken } from "../../services/threadSharing";
 
 type LoginValues = { email: string; password: string };
 type LoginErrors = Partial<Record<keyof LoginValues, string>>;
@@ -14,7 +15,7 @@ type LoginErrors = Partial<Record<keyof LoginValues, string>>;
 function validateLogin(values: LoginValues): LoginErrors {
   const errors: LoginErrors = {};
   if (!values.email.trim())
-    errors.email = "Vui lòng nhập địa chỉ email của bạn.";
+    errors.email = "Vui lòng nhập địa chỉ email.";
   else if (!/^\S+@\S+\.\S+$/.test(values.email.trim()))
     errors.email = "Địa chỉ email chưa đúng định dạng.";
   if (!values.password) errors.password = "Vui lòng nhập mật khẩu.";
@@ -64,11 +65,16 @@ export default function LoginPage() {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      await api("/auth/login", {
+      const result = await api<{ welcome?: boolean }>("/auth/login", {
         method: "POST",
         body: JSON.stringify(values),
       });
-      window.location.assign("/app");
+      const destination = new URLSearchParams(window.location.hash.slice(1));
+      const sharedToken = destination.get("shared") ?? "";
+      const threadId = destination.get("thread") ?? "";
+      if (validShareToken(sharedToken)) window.location.assign(sharedThreadPath(sharedToken));
+      else if (/^[a-f0-9]{24}$/i.test(threadId)) window.location.assign("/app/create/" + threadId);
+      else window.location.assign(result.welcome ? "/app?welcome=1" : "/app");
     } catch (error) {
       setFeedback(
         error instanceof Error ? error.message : "Không thể đăng nhập.",
@@ -79,9 +85,9 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="login-page">
+    <main className="login-page login-page--compact-copy">
       <a className="login-skip-link" href="#login-form">
-        Chuyển đến form đăng nhập
+        {"Chuyển đến form đăng nhập"}
       </a>
 
       <section
@@ -100,41 +106,15 @@ export default function LoginPage() {
         <div className="login-showcase__brand">
           <Brand href="/" />
         </div>
-        <span className="login-showcase__edition">THE MIDNIGHT COLLECTION</span>
-
         <div className="login-showcase__story">
-          <div className="login-showcase__eyebrow">
-            <span />
-            NƠI Ý TƯỞNG BẮT ĐẦU
-          </div>
-          <h1 id="login-showcase-title">
-            Biến ý tưởng
-            <br />
-            thành <span>hiện thực.</span>
-          </h1>
-          <p>
-            Từ một dòng mô tả, mở ra cả một thế giới.
-            <br />
-            Không gian sáng tạo tiếp theo bắt đầu từ bạn.
-          </p>
-          <div className="login-showcase__features">
-            <span>
-              <Icon name="sparkles" size={16} />
-              Tự do sáng tạo
-            </span>
-            <span>
-              <Icon name="image" size={16} />
-              Lưu giữ cảm hứng
-            </span>
-          </div>
+          <h2 id="login-showcase-title">
+            {"Tạo ảnh từ"} <span>mô tả.</span>
+          </h2>
+          <p>Viết ý tưởng, chọn phong cách và lưu ảnh vào thư viện của bạn.</p>
         </div>
 
         <div className="login-showcase__footer">
-          <span>
-            <Icon name="sparkles" size={13} />
-            ARTWORK MINH HỌA
-          </span>
-          <span>Một ý tưởng. Vô vàn khả năng.</span>
+          <span>Ảnh minh họa</span>
         </div>
       </section>
 
@@ -148,21 +128,12 @@ export default function LoginPage() {
         </div>
 
         <div className="login-card">
-          <div className="login-card__emblem" aria-hidden="true">
-            <Icon name="sparkles" size={26} />
-          </div>
           <header className="login-heading">
-            <span className="login-heading__eyebrow">
-              KHÔNG GIAN SÁNG TẠO CỦA BẠN
-            </span>
-            <h2 id="login-title">
-              Chào mừng
-              <br /> trở lại<span>.</span>
-            </h2>
+            <h1 id="login-title">Đăng nhập</h1>
             <p>
               {UI_PREVIEW
-                ? "Xem thử giao diện: nhập email đúng định dạng và mật khẩu bất kỳ để vào Dashboard. Không cần tài khoản thật; không dùng mật khẩu thật."
-                : "Đăng nhập để tiếp tục những ý tưởng còn dang dở."}
+                ? "Dùng email mẫu và mật khẩu giả để xem thử giao diện."
+                : "Tiếp tục tạo ảnh và xem lại tác phẩm đã lưu."}
             </p>
           </header>
 
@@ -173,7 +144,7 @@ export default function LoginPage() {
             noValidate
           >
             <div className="login-field">
-              <label htmlFor="login-email">Địa chỉ email</label>
+              <label htmlFor="login-email">Email</label>
               <div
                 className={`login-field__control ${errors.email ? "login-field__control--invalid" : ""}`}
               >
@@ -224,7 +195,7 @@ export default function LoginPage() {
                   name="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
-                  placeholder="Nhập mật khẩu của bạn"
+                  placeholder="Nhập mật khẩu"
                   value={values.password}
                   onChange={(event) =>
                     updateField("password", event.target.value)
@@ -276,24 +247,11 @@ export default function LoginPage() {
           <div className="login-register">
             <span>Chưa có tài khoản?</span>
             <a className="login-register__upcoming" href="/register">
-              Đăng ký
+              {"Đăng ký"}
             </a>
           </div>
 
-          <div className="login-card__closing">
-            <span />
-            <Icon name="sparkles" size={14} />
-            <span />
-          </div>
-          <p className="login-card__note">
-            Những điều tuyệt vời bắt đầu từ trí tưởng tượng.
-          </p>
         </div>
-
-        <footer className="login-panel__footer">
-          <span>FLUX STUDIO</span>
-          <span>Được tạo nên cho những ý tưởng mới.</span>
-        </footer>
       </section>
     </main>
   );

@@ -15,13 +15,17 @@ export async function api<T>(
   options: RequestInit = {},
 ): Promise<T> {
   if (UI_PREVIEW) return previewResponse(path, options) as T;
+  const authTimeout = path.startsWith("/auth/") ? AbortSignal.timeout(12000) : undefined;
+  const signal = authTimeout && options.signal
+    ? AbortSignal.any([options.signal, authTimeout])
+    : authTimeout ?? options.signal;
   const method = options.method ?? "GET";
   if (
     !["GET", "HEAD"].includes(method) &&
     !["/auth/login", "/auth/register"].includes(path) &&
     !csrfToken
   ) {
-    const result = await api<{ csrfToken: string }>("/auth/csrf", { signal: options.signal });
+    const result = await api<{ csrfToken: string }>("/auth/csrf", { signal });
     csrfToken = result.csrfToken;
   }
   const headers = new Headers(options.headers);
@@ -32,6 +36,7 @@ export async function api<T>(
   try {
     response = await fetch("/api/v1" + path, {
       ...options,
+      signal,
       headers,
       credentials: "include",
     });
@@ -39,7 +44,9 @@ export async function api<T>(
     throw new ApiError(
       0,
       "NETWORK_ERROR",
-      "Không kết nối được backend. Kiểm tra server và thử lại.",
+      authTimeout?.aborted
+        ? "Dịch vụ tài khoản phản hồi quá lâu. Vui lòng thử lại."
+        : "Không kết nối được backend. Kiểm tra server và thử lại.",
     );
   }
   if (response.status === 204) {
@@ -47,6 +54,8 @@ export async function api<T>(
     return undefined as T;
   }
   const result = await response.json().catch(() => null);
+  if (authTimeout?.aborted)
+    throw new ApiError(0, "NETWORK_ERROR", "Dịch vụ tài khoản phản hồi quá lâu. Vui lòng thử lại.");
   if (!response.ok || !result?.success) {
     if (response.status === 401 || result?.error?.code === "CSRF_INVALID")
       csrfToken = null;

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { type AspectRatio, type ImageStyle } from "../../domain/generationOptions";
 import DashboardLayout from "../../layouts/DashboardLayout";
-import DashboardHero from "../../components/dashboard/DashboardHero";
+import DashboardSearchResults from "../../components/dashboard/DashboardSearchResults";
+import ArtworkMotion from "../../components/ui/ArtworkMotion";
 import AnimatedWelcomeArtwork from "../../components/dashboard/AnimatedWelcomeArtwork";
-import PromptComposer from "../../components/dashboard/PromptComposer";
-import GenerationPanel from "../../components/dashboard/GenerationPanel";
+import PromptEditor from "../../components/create/PromptEditor";
+import { modelLabel, statusLabels } from "../../components/create/TimelineEntry";
 import CreationGallery from "../../components/dashboard/CreationGallery";
 import ReferenceArtwork from "../../components/dashboard/ReferenceArtwork";
 import Icon from "../../components/ui/Icon";
@@ -14,40 +15,80 @@ import { restorePending, type PendingGeneration } from "../../services/pendingGe
 import type { UserProfile } from "../../services/api";
 import { MAX_REFERENCE_IMAGES, referenceImageSha256, submitGeneration, validateReferenceImage } from "../../services/generationSubmission";
 import { validatePrompt } from "../../domain/prompt";
+import { isUnfinished } from "../../hooks/useThreadTimeline";
 import "./DashboardPage.css";
 import {
   useResource,
   type ImageRecord,
   type Page,
   type StatsRecord,
+  type UsageRecord,
+  type GenerationRecord,
 } from "../../services/resources";
 
-function RecentImage({ image }: { image: ImageRecord }) {
+
+const numberFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
+const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
+const durationLabel = (ms: number | null | undefined) => ms == null ? "—" : numberFormat.format(ms / 1000) + " giây";
+
+function RecentImage({ image, duration }: { image: ImageRecord; duration?: number | null }) {
   const [broken, setBroken] = useState(false);
-  const metadata = useResource<ImageRecord>("/images/" + encodeURIComponent(image.id));
-  const model = image.model || metadata.data?.model;
-  const date = new Date(image.createdAt);
-  let a = image.width, b = image.height;
-  while (b) { const remainder = a % b; a = b; b = remainder; }
-  const ratio = a > 0 ? `${image.width / a}:${image.height / a}` : "";
-  return <article className="creation-card">
-    <a href={"/app/images/" + image.id} aria-label={`Xem ảnh: ${image.title}`}>
-      {broken ? <div className="dashboard-thumb-error"><Icon name="image" size={26} /><span>Không tải được ảnh</span><small>Mở chi tiết để thử lại</small></div> :
+  const href = "/app/images/" + encodeURIComponent(image.id);
+  return <article className="dashboard-recent-image">
+    <a href={href} aria-label={"Xem ảnh: " + image.title}>
+      {broken ? <div className="dashboard-thumb-error"><Icon name="image" size={24} /><span>Không tải được ảnh</span></div> :
         <img className="dashboard-live-thumb" src={image.contentUrl} alt={image.title} loading="lazy" onError={() => setBroken(true)} />}
     </a>
-    <a className="creation-card__title" href={"/app/images/" + image.id}>{image.title}</a>
-    <div className="creation-card__meta">
-      {Number.isFinite(date.getTime()) ? <time dateTime={date.toISOString()}>{date.toLocaleString("vi-VN", {day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})}</time> : <span>Chưa có thời gian</span>}
-      <span className="creation-card__tag">{model?.replace("@cf/black-forest-labs/", "") || (metadata.loading ? "Đang tải model…" : "Chưa tải được model")}</span>
+    <div className="dashboard-recent-image__caption">
+      <a className="dashboard-truncate" href={href} title={image.title}>{image.title}</a>
+      <p className="dashboard-metadata">
+        {image.model && <span>{modelLabel(image.model)}</span>}
+        <span>{image.width} × {image.height}</span>
+        {duration != null && <span>{durationLabel(duration)}</span>}
+      </p>
     </div>
-    <p className="dashboard-image-size">{image.width} × {image.height} px{ratio && ` · ${ratio}`}</p>
   </article>;
 }
 
 export default function DashboardPage() {
   const recent = useResource<Page<ImageRecord>>("/images?limit=4");
   const stats = useResource<StatsRecord>("/stats/me");
+  const usage = useResource<UsageRecord>(UI_PREVIEW ? null : "/usage/me");
+  const [backendHealthy, setBackendHealthy] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (UI_PREVIEW) return;
+    const controller = new AbortController();
+    void fetch("/api/health", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => response.ok && (await response.json()).status === "ok")
+      .then(ok => { if (!controller.signal.aborted) setBackendHealthy(ok); })
+      .catch(() => { if (!controller.signal.aborted) setBackendHealthy(false); });
+    return () => controller.abort();
+  }, []);
+  const history = useResource<Page<GenerationRecord>>("/generations?limit=5");
+  const recentDurations = new Map(history.data?.items.map(job => [job.id, job.durationMs]));
   const profile = useResource<{ user: UserProfile }>("/auth/me");
+  const hasActiveJobs = history.data?.items.some(isUnfinished);
+  const previousHistory = useRef<Page<GenerationRecord> | null>(null);
+  const { reload: reloadRecent } = recent;
+  const { reload: reloadStats } = stats;
+  const { reload: reloadUsage } = usage;
+  useEffect(() => {
+    const current = history.data;
+    if (!current || history.loading || history.error) return;
+    const previous = previousHistory.current;
+    previousHistory.current = current;
+    if (!previous || previous === current) return;
+    const pending = new Set(previous.items.filter(isUnfinished).map(job => job.id));
+    if (!current.items.some(job => pending.has(job.id) && !isUnfinished(job))) return;
+    reloadRecent();
+    reloadStats();
+    reloadUsage();
+  }, [history.data, history.loading, history.error, reloadRecent, reloadStats, reloadUsage]);
+  useEffect(() => {
+    if (!hasActiveJobs || history.loading) return;
+    const timer = window.setTimeout(history.reload, 5000);
+    return () => window.clearTimeout(timer);
+  }, [history.data, history.error, history.loading, history.reload, hasActiveJobs]);
   const [prompt, setPrompt] = useState("");
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("auto");
   const [style, setStyle] = useState<ImageStyle>("none");
@@ -57,16 +98,17 @@ export default function DashboardPage() {
   const [search, setSearch] = useState("");
   const [favorites, setFavorites] = useState<string[]>([]);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [promptToast, setPromptToast] = useState<{ previous: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [noticeIsError, setNoticeIsError] = useState(false);
-  const [selected, setSelected] = useState<DemoArtwork | null>(null);
+  const [selectedArtwork, setSelected] = useState<DemoArtwork | null>(null);
+  const selected = selectedArtwork ? demoArtworks.find(({ id }) => id === selectedArtwork.id) ?? selectedArtwork : null;
   const [copyNotice, setCopyNotice] = useState("");
   const promptInput = useRef<HTMLTextAreaElement>(null);
   const pendingRef = useRef<PendingGeneration | null>(null);
   const restoredPendingUser = useRef("");
   const artworkDialog = useRef<HTMLDialogElement>(null);
   const welcomeDialog = useRef<HTMLDialogElement>(null);
-  const welcomeAutoHandled = useRef(false);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const referenceRecovery = Boolean(pendingRequest?.referenceImageSha256?.length && !referenceImage.length);
   const canAttachImage = !posting && (!pendingRequest || referenceRecovery);
@@ -95,46 +137,32 @@ export default function DashboardPage() {
   useEffect(() => {
     if (selected) artworkDialog.current?.showModal();
     else artworkDialog.current?.close();
-  }, [selected]);
+  }, [selectedArtwork]);
   useEffect(() => {
-    if (welcomeAutoHandled.current) return;
-    const forced = new URLSearchParams(window.location.search).get("welcome") === "1";
-    if (!forced && (recent.loading || recent.error || !recent.data)) return;
-    welcomeAutoHandled.current = true;
-    let dismissed = false;
-    try { dismissed = window.localStorage.getItem("flux_welcome_dismissed") === "1"; } catch { /* Storage may be blocked. */ }
-    if (forced || (!dismissed && recent.data?.items.length === 0)) setWelcomeOpen(true);
-  }, [recent.loading, recent.error, recent.data]);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("welcome") !== "1") return;
+    url.searchParams.delete("welcome");
+    window.history.replaceState(window.history.state, "", url);
+    setWelcomeOpen(true);
+  }, []);
   useEffect(() => {
     const dialog = welcomeDialog.current;
     if (!dialog) return;
     if (welcomeOpen && !dialog.open) dialog.showModal();
     if (!welcomeOpen && dialog.open) dialog.close();
   }, [welcomeOpen]);
-  const closeWelcome = () => {
-    setWelcomeOpen(false);
-    try { window.localStorage.setItem("flux_welcome_dismissed", "1"); } catch { /* Storage may be blocked. */ }
-  };
+  const closeWelcome = () => setWelcomeOpen(false);
 
   const compose = () => {
     promptInput.current?.scrollIntoView({ block: "center" });
     promptInput.current?.focus({ preventScroll: true });
   };
 
-  const normalize = (text: string) =>
-    text
-      .toLocaleLowerCase("vi")
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/đ/g, "d");
-
-  const visibleArtworks = demoArtworks.filter(
-    (artwork) =>
-      normalize(`${artwork.title} ${artwork.category}`).includes(
-        normalize(search.trim()),
-      ) &&
-      (!favoritesOnly || favorites.includes(artwork.id)),
-  );
+  const visibleArtworks = favoritesOnly ? demoArtworks.filter(artwork => favorites.includes(artwork.id)) : demoArtworks;
+  const showArtwork = (artwork: DemoArtwork) => {
+    setSelected(artwork);
+    setCopyNotice("");
+  };
 
   const setPending = (value: PendingGeneration | null) => {
     pendingRef.current = value;
@@ -180,6 +208,7 @@ export default function DashboardPage() {
       setNotice("Tạo ảnh trực tiếp từ Tổng quan cần kết nối backend.");
       return;
     }
+    setPromptToast(null);
     setPosting(true);
     setNotice("");
     setNoticeIsError(false);
@@ -212,17 +241,12 @@ export default function DashboardPage() {
         : [...current, id],
     );
 
-  const usePrompt = () => {
-    if (!selected) return;
-    if (
-      prompt.trim() &&
-      !window.confirm("Thay mô tả đang soạn bằng mô tả của ảnh mẫu?")
-    )
-      return;
-    setPrompt(selected.prompt);
-    setNotice(
-      "Đã điền mô tả từ ảnh mẫu. Bạn có thể chỉnh sửa theo ý tưởng của mình.",
-    );
+  const usePrompt = (text: string) => {
+    if (locked) return;
+    if (prompt !== text) setPromptToast({ previous: prompt });
+    setPrompt(text);
+    setWelcomeOpen(false);
+    setNotice("");
     setNoticeIsError(false);
     artworkDialog.current?.close();
     setSelected(null);
@@ -245,78 +269,105 @@ export default function DashboardPage() {
     <DashboardLayout
       search={search}
       onSearch={setSearch}
+      renderSearchResults={(close) => <DashboardSearchResults query={search.trim()} onSelect={(artwork) => {
+        close();
+        showArtwork(artwork);
+      }} />}
       favoritesOnly={favoritesOnly}
       onFavorites={setFavoritesOnly}
-      onCompose={compose}
+      sidebarUsage={usage}
+      onPromptGuide={() => setWelcomeOpen(true)}
     >
       <div className="dashboard-workbench">
-        <div className="dashboard-workbench__main">
-          <DashboardHero onWelcome={() => setWelcomeOpen(true)} />
-          <PromptComposer
-            prompt={prompt}
-            onPrompt={(value) => {
-              setPrompt(value);
-              setNotice("");
-              setNoticeIsError(false);
-            }}
-            inputRef={promptInput}
-            formId="dashboard-prompt"
-            notice={notice}
-            noticeIsError={noticeIsError}
-            onSubmit={() => { void submit(); }}
-            aspectRatio={aspectRatio}
-            onAspectRatio={setAspectRatio}
-            style={style}
-            onStyle={setStyle}
-            referenceImage={referenceImage}
-            onAttachImage={(file) => { void attachImage(file); }}
-            onRemoveImage={(index) => setReferenceImage(current => current.filter((_, itemIndex) => itemIndex !== index))}
-            canAttachImage={canAttachImage}
-            locked={locked}
-            submitting={posting}
-            disabled={posting || !profile.data}
-            referenceRecovery={referenceRecovery}
-          />
+        <header className="dashboard-overview">
+          <h1>Tổng quan</h1>
+          {!UI_PREVIEW && <ul className="dashboard-overview__stats" aria-label="Tình hình sử dụng">
+            <li><span className="dashboard-service-dot" data-health={backendHealthy === null ? undefined : backendHealthy ? "up" : "down"} />
+              Backend <strong>{backendHealthy === null ? "Đang kiểm tra" : backendHealthy ? "Đang phản hồi" : "Không xác nhận được"}</strong></li>
+            <li>FLUX API <strong>{usage.error || !usage.data ? "Chưa xác nhận" : usage.data.configured ? "Đã cấu hình" : "Chưa cấu hình"}</strong></li>
+            <li>{"Ảnh đã lưu"} <strong>{stats.data?.totals.savedImages ?? "—"}</strong></li>
+            <li>{"Dung lượng"} <strong>{stats.data ? numberFormat.format(stats.data.totals.bytes / 1024 ** 2) + " MB" : "—"}</strong></li>
+            <li>{"Thời gian tạo TB"} <strong>{durationLabel(stats.data?.averageDurationMs)}</strong></li>
+          </ul>}
+        </header>
+        <div className="dashboard-workbench__body">
+          <div className="dashboard-workbench__main">
+            <PromptEditor
+              prompt={prompt}
+              onPrompt={(value) => {
+                setPrompt(value);
+                setPromptToast(null);
+                setNotice("");
+                setNoticeIsError(false);
+              }}
+              inputRef={promptInput}
+              notice={noticeIsError ? "" : notice}
+              error={noticeIsError ? notice : ""}
+              onGenerate={() => { void submit(); }}
+              aspectRatio={aspectRatio}
+              onAspectRatio={setAspectRatio}
+              style={style}
+              onStyle={setStyle}
+              referenceImage={referenceImage}
+              onAttachImage={(file) => { void attachImage(file); }}
+              onRemoveImage={(index) => setReferenceImage(current => current.filter((_, itemIndex) => itemIndex !== index))}
+              canAttachImage={canAttachImage}
+              locked={locked}
+              state={posting ? "submitting" : "idle"}
+              disabled={posting || !profile.data}
+              referenceRecovery={referenceRecovery}
+            />
+          </div>
+          <figure className="dashboard-motion-art">
+            <ReferenceArtwork region={{ x: 788, y: 72, width: 391, height: 250 }}
+              label="Cô gái và sứa phát quang" className="dashboard-motion-art__image" loading="eager" />
+            <ArtworkMotion variant="dashboard" />
+            <figcaption>Ảnh minh họa</figcaption>
+          </figure>
         </div>
-        <GenerationPanel />
+      </div>
+      <div className="dashboard-sample-chips" role="group" aria-label="Dùng prompt mẫu">
+        <span>Dùng prompt mẫu</span>
+        {demoArtworks.slice(0, 3).map(artwork => <button key={artwork.id} type="button"
+          className="studio-button studio-button--subtle" onClick={() => usePrompt(artwork.prompt)}>{artwork.title}</button>)}
       </div>
 
-      {recent.data && recent.data.items.length > 0 && <section className="creation-gallery" aria-labelledby="recent-live-title">
-        <header className="creation-gallery__header">
-          <h2 id="recent-live-title">Ảnh đã lưu gần đây</h2>
-          <a href="/app/library">Xem thư viện</a>
+      <CreationGallery artworks={visibleArtworks} favorites={favorites} favoritesOnly={favoritesOnly}
+        onToggleFavorite={toggleFavorite} onFilter={setFavoritesOnly} onSelect={showArtwork}
+        onReset={() => setFavoritesOnly(false)} />
+
+      <section className="dashboard-section" aria-labelledby="recent-live-title">
+        <header className="dashboard-section__header">
+          <h2 id="recent-live-title">Ảnh gần đây</h2>
+          <a className="studio-button studio-button--subtle" href="/app/library">Xem thư viện</a>
         </header>
-        {stats.data && !UI_PREVIEW && (
-          <p className="creation-gallery__description">
-            {stats.data.totals.savedImages} ảnh đã lưu ·{" "}
-            {(stats.data.totals.bytes / 1024 / 1024).toFixed(1)} MB
-            {stats.data.averageDurationMs !== null
-              ? " · Trung bình " +
-                (stats.data.averageDurationMs / 1000).toFixed(1) +
-                " giây/lần thành công"
-              : ""}
-          </p>
-        )}
-        {stats.error && <p role="alert">{stats.error}</p>}
-        <div className="creation-grid">
-          {recent.data.items.map((image) => <RecentImage key={image.id} image={image} />)}
-        </div>
-      </section>}
-      <CreationGallery
-        artworks={visibleArtworks}
-        favorites={favorites}
-        favoritesOnly={favoritesOnly}
-        onToggleFavorite={toggleFavorite}
-        onFilter={setFavoritesOnly}
-        onSelect={(artwork) => {
-          setSelected(artwork);
-          setCopyNotice("");
-        }}
-        onReset={() => {
-          setSearch("");
-          setFavoritesOnly(false);
-        }}
-      />
+        {recent.error ? <p role="alert">{recent.error}</p> : recent.loading ? <p role="status">Đang tải ảnh…</p>
+          : !recent.data?.items.length ? <p>Chưa có ảnh đã lưu.</p> :
+          <div className="dashboard-recent-grid">
+            {recent.data.items.map(image => <RecentImage key={image.id} image={image} duration={recentDurations.get(image.generationId)} />)}
+          </div>}
+      </section>
+
+      <section className="dashboard-section" aria-labelledby="recent-history-title">
+        <header className="dashboard-section__header">
+          <h2 id="recent-history-title">Lần tạo gần đây</h2>
+          <a className="studio-button studio-button--subtle" href="/app/history">Xem lịch sử</a>
+        </header>
+        {history.error ? <p role="alert">{history.error}</p> : history.loading && !history.data ? <p role="status">Đang tải lịch sử…</p>
+          : !history.data?.items.length ? <p>Chưa có lần tạo ảnh nào.</p> :
+          <div className="dashboard-history-wrap" tabIndex={0} role="region" aria-label="Bảng lần tạo gần đây">
+            <table className="dashboard-history">
+              <thead><tr><th scope="col">Mô tả</th><th scope="col">Model</th><th scope="col">Trạng thái</th><th scope="col">Thời gian</th><th scope="col">Ngày tạo</th></tr></thead>
+              <tbody>{history.data.items.map(job => <tr key={job.id}>
+                <td><a className="dashboard-truncate" href={"/app/history?job=" + encodeURIComponent(job.id)} title={job.prompt}>{job.prompt}</a></td>
+                <td className="dashboard-metadata">{job.model ? modelLabel(job.model) : "—"}</td>
+                <td><span className={"dashboard-job-status dashboard-job-status--" + job.status}>{statusLabels[job.status]}</span></td>
+                <td className="dashboard-metadata">{durationLabel(job.durationMs)}</td>
+                <td className="dashboard-metadata">{Number.isFinite(Date.parse(job.createdAt)) ? dateFormat.format(new Date(job.createdAt)) : "—"}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>}
+      </section>
 
       <dialog
         className="artwork-dialog"
@@ -350,9 +401,8 @@ export default function DashboardPage() {
               <div className="artwork-dialog__actions">
                 <button
                   className="studio-button studio-button--primary"
-                  onClick={usePrompt}
+                  onClick={() => usePrompt(selected.prompt)}
                 >
-                  <Icon name="wand" size={16} />
                   Dùng mô tả này
                   <Icon name="arrow" size={16} />
                 </button>
@@ -371,13 +421,28 @@ export default function DashboardPage() {
           </>
         )}
       </dialog>
-      <dialog className="welcome-dialog" ref={welcomeDialog} aria-label="Giới thiệu FLUX Studio"
+      <dialog className="welcome-dialog" ref={welcomeDialog} aria-label="Khám phá FLUX Studio"
         onCancel={(event) => { event.preventDefault(); closeWelcome(); }}
         onClick={(event) => { if (event.target === event.currentTarget) closeWelcome(); }}>
         <button type="button" className="welcome-dialog__close studio-icon-button" aria-label="Đóng" onClick={closeWelcome}><Icon name="close" size={18} /></button>
-        <AnimatedWelcomeArtwork />
-        <div className="welcome-dialog__footer"><span>Minh họa quy trình, không tạo ảnh thật.</span><a className="studio-button studio-button--primary" href="/app/create" onClick={closeWelcome}>Bắt đầu tạo ảnh <Icon name="arrow" size={16} /></a></div>
+        {welcomeOpen && <AnimatedWelcomeArtwork />}
+        <div className="welcome-dialog__footer">
+          <span>Minh họa quy trình tạo ảnh.</span>
+          <button type="button" className="studio-button studio-button--subtle" disabled={locked}
+            onClick={() => usePrompt("Một chú mèo cam mặc đồ phi hành gia đứng trên mặt trăng, phía sau là bầu trời đầy sao. Ánh sáng dịu từ bên trái, góc máy cận cảnh. Ảnh chân thực, rõ chi tiết bộ đồ và bộ lông.")}>Dùng prompt mẫu</button>
+        </div>
       </dialog>
+      {promptToast && <div className="dashboard-prompt-toast">
+        <span role="status">{promptToast.previous.trim() ? "Đã thay bằng prompt mẫu." : "Đã điền prompt mẫu."}</span>
+        {promptToast.previous.trim() && <button type="button" className="studio-button studio-button--subtle"
+          onClick={() => {
+            setPrompt(promptToast.previous);
+            setPromptToast(null);
+            compose();
+          }}>Hoàn tác</button>}
+        <button type="button" className="studio-icon-button" aria-label="Đóng thông báo"
+          onClick={() => setPromptToast(null)}><Icon name="close" size={16} /></button>
+      </div>}
     </DashboardLayout>
   );
 }

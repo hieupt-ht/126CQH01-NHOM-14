@@ -106,6 +106,21 @@ test("library/history: owner scoping, tied cursors, private files and soft-delet
         assert.equal((await request("/" + resource + "?cursor=" + cursorValue + "!")).status, 400);
       }
     });
+    await t.test("search matches original prompts and titles before paging, within the owner library", async () => {
+      const path = "/images?search=mo%20ta&limit=1";
+      await ImageModel.updateOne({ _id: image._id }, { $set: { title: "Mô tả riêng" } });
+      await GenerationModel.updateOne({ _id: jobs[1]._id }, { $set: { originalPrompt: "Mô tả gốc" } });
+      assert.equal((await fetch(base + path)).status, 401);
+      const first = (await (await request(path)).json()).data;
+      assert.equal(first.items[0].id, String(images[1]._id));
+      assert.ok(first.nextCursor);
+      const second = (await (await request(path + "&cursor=" + first.nextCursor)).json()).data;
+      assert.equal(second.items[0].id, String(image._id));
+      assert.equal(second.nextCursor, null);
+      assert.deepEqual((await (await request(path, "GET", undefined, b)).json()).data.items, []);
+      assert.equal((await request("/images?search=" + "a".repeat(121))).status, 400);
+      await ImageModel.updateOne({ _id: image._id }, { $set: { title: "Synthetic image 0" } });
+    });
     await t.test("all reads and mutations require session and owner, no storage lookup for another owner", async () => {
       const readCount = reads;
       for (const [path, method, body] of [
@@ -157,7 +172,7 @@ test("library/history: owner scoping, tied cursors, private files and soft-delet
       interrupted = false;
     });
     await t.test("rename persists, rejects extra fields, delete keeps history and quota", async () => {
-      for (const body of [{ title: " " }, { title: "x".repeat(121) }, { title: "Valid", userId: b.id }, { isFavorite: true }])
+      for (const body of [{ title: " " }, { title: "x".repeat(121) }, { title: "Valid", userId: b.id }, { isFavorite: "true" }, {}])
         assert.equal((await request("/images/" + image._id, "PATCH", body)).status, 400);
       assert.equal((await request("/images/" + image._id, "PATCH", { title: "  Đã đổi tên  " })).status, 200);
       assert.equal((await (await request("/images/" + image._id)).json()).data.title, "Đã đổi tên");

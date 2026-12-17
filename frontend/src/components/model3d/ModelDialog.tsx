@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import Icon from "../ui/Icon";
 import { trapDialogFocus } from "../ui/dialogFocus";
 import { createModel, getModel, modelFileUrl, shareModel, type ModelState } from "../../services/models3d";
+import PrivateImage from "../library/PrivateImage";
 import ModelViewer from "./ModelViewer";
 import "./Model3d.css";
 
@@ -18,6 +19,7 @@ export default function ModelDialog({ imageId, onState, onClose }: {
   const [model, setModel] = useState<ModelState | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [previewUnavailable, setPreviewUnavailable] = useState(false);
   const [viewerFailed, setViewerFailed] = useState(false);
   const [share, setShare] = useState<{ url: string; qr: string; expiresAt: string } | null>(null);
   const processing = model?.status === "processing";
@@ -43,7 +45,7 @@ export default function ModelDialog({ imageId, onState, onClose }: {
   }, [load, processing]);
 
   const generate = async () => {
-    setBusy(true); setError(""); setShare(null); setViewerFailed(false);
+    setBusy(true); setError(""); setShare(null); setViewerFailed(false); setPreviewUnavailable(false);
     try { setModel(await createModel(imageId, model?.status === "succeeded")); }
     catch (reason) { setError(errorText(reason)); }
     finally { setBusy(false); }
@@ -60,6 +62,7 @@ export default function ModelDialog({ imageId, onState, onClose }: {
   };
 
   const hasModel = Boolean(model && model.bytes > 0);
+  const retryFailed = hasModel && model?.status === "failed";
   return <dialog ref={dialog} className="model-dialog" aria-labelledby="model-title" onKeyDown={trapDialogFocus}
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <div className="model-dialog__header">
@@ -68,14 +71,34 @@ export default function ModelDialog({ imageId, onState, onClose }: {
     </div>
 
     {!model && !error && <p role="status">Đang kiểm tra mô hình…</p>}
-    {hasModel && !viewerFailed && <>
+    {model && <section className="model-comparison" aria-label="Đối chiếu ảnh và mô hình">
+      <figure>
+        <figcaption>Ảnh gốc</figcaption>
+        <PrivateImage className="model-comparison__image"
+          src={`/api/v1/images/${encodeURIComponent(imageId)}/content`} title="Ảnh gốc dùng để dựng mô hình" />
+      </figure>
+      {model.status === "succeeded" && <figure>
+        <figcaption>Ảnh sau tiền xử lý</figcaption>
+        {previewUnavailable
+          ? <p className="model-dialog__hint">Lần dựng này chưa lưu ảnh tiền xử lý để đối chiếu.</p>
+          : <img className="model-comparison__image"
+            src={`/api/v1/images/${encodeURIComponent(imageId)}/model/input-preview`}
+            alt="Ảnh đã qua tiền xử lý của TRELLIS" onError={() => setPreviewUnavailable(true)} />}
+      </figure>}
+      {hasModel && !viewerFailed && <figure className="model-comparison__viewer">
+        <figcaption>{retryFailed ? "Mô hình đã lưu trước đó" : "Mô hình 3D"}</figcaption>
       <ModelViewer key={model!.bytes} src={modelFileUrl(imageId, model!.bytes)} alt="Mô hình 3D dựng từ ảnh" onError={() => setViewerFailed(true)} />
-      <p className="model-dialog__hint">Kéo để xoay, lăn chuột hoặc chụm hai ngón để phóng to, thu nhỏ. Mặt khuất của vật do AI tự đoán.</p>
-    </>}
+      </figure>}
+    </section>}
+    {hasModel && !viewerFailed && <p className="model-dialog__hint">Kéo để xoay, lăn chuột hoặc chụm hai ngón để thu phóng. Mặt khuất của vật do AI suy đoán.</p>}
     {viewerFailed && <p role="alert" className="model-dialog__error">Không hiển thị được mô hình trên trình duyệt này.</p>}
 
     {processing && <p role="status">Đang dựng mô hình 3D. Có thể mất vài phút; bạn đóng hộp thoại rồi mở lại sau cũng được.</p>}
-    {model?.status === "failed" && model.message && <p role="alert" className="model-dialog__error">{model.message}</p>}
+    {model?.status === "failed" && model.message && <div role="alert" className="model-dialog__failure">
+      <strong>{retryFailed ? "Lần tạo lại chưa thành công" : "Chưa tạo được mô hình"}</strong>
+      <p>{model.message}</p>
+      {retryFailed && <p>Bạn vẫn có thể xoay xem và mở mô hình đã lưu trên điện thoại.</p>}
+    </div>}
     {error && <p role="alert" className="model-dialog__error">{error}</p>}
     {error && !model && <button type="button" className="studio-button studio-button--subtle" onClick={() => void load()}>Thử lại</button>}
 
@@ -84,7 +107,7 @@ export default function ModelDialog({ imageId, onState, onClose }: {
       <div className="model-dialog__actions">
         {hasModel && <button type="button" className="studio-button studio-button--primary" disabled={busy} onClick={() => void showInRoom()}>Mở trên điện thoại</button>}
         <button type="button" className={"studio-button " + (hasModel ? "studio-button--subtle" : "studio-button--primary")} disabled={busy} onClick={() => void generate()}>
-          <Icon name="sparkles" size={16} />{hasModel ? "Tạo lại (tốn thêm lượt GPU)" : "Tạo mô hình 3D"}
+          <Icon name="sparkles" size={16} />{hasModel ? "Tạo lại · dùng lượt GPU" : "Tạo mô hình 3D"}
         </button>
       </div>
     </>}

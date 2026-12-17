@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { test } from "node:test";
+import sharp from "sharp";
 import mongoose, { Types } from "mongoose";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import { createApp } from "../../src/app.js";
@@ -30,6 +31,8 @@ test("quota errors show the seconds and waiting time Hugging Face reported", () 
     "Hugging Face báo hết lượt GPU. Cần 120 giây GPU, còn 80 giây. Thử lại sau 23 giờ 59 phút.",
   );
   assert.equal(safeError(new Error("You have exceeded your ZeroGPU quota")), "Hugging Face báo hết lượt GPU. Vui lòng thử lại sau.");
+  assert.equal(safeError({ status: 429, title: "Too many requests" }), "Hugging Face báo quá nhiều yêu cầu. Vui lòng thử lại sau.");
+  assert.equal(safeError(new Error("GPU quota. Try again in 00:00:42.")), "Hugging Face báo hết lượt GPU. Thử lại sau 42 giây.");
 });
 
 test("3D model: owner scoped generation, file and AR share link", { timeout: 240000 }, async () => {
@@ -42,11 +45,12 @@ test("3D model: owner scoped generation, file and AR share link", { timeout: 240
     await createDeclaredIndexes();
     const storage = { openRead: async () => Readable.from([Buffer.from("source")]) } as unknown as ImageStorage;
     const registry = new StorageRegistry(new Map([["test:isolated", storage]]));
+    const preview = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#efefef" } }).webp().toBuffer();
     let calls = 0, fail = false;
     const models = new ModelService(registry, join(temp, "images"), jwtSecret, async () => {
       calls++;
       if (fail) throw new Error("You have exceeded your ZeroGPU quota");
-      return glb();
+      return { glb: glb(), preview };
     });
     server = createApp({ frontendOrigin: origin, jwtSecret }, { models, registry }).listen(0, "127.0.0.1");
     await once(server, "listening");
@@ -74,6 +78,7 @@ test("3D model: owner scoped generation, file and AR share link", { timeout: 240
     const settle = async () => { let s = await state(); for (let i = 0; s.status === "processing" && i < 200; i++) { await new Promise((r) => setTimeout(r, 10)); s = await state(); } return s; };
 
     assert.equal((await state()).status, "none");
+    assert.equal((await call(owner, "/input-preview")).status, 404);
     assert.equal((await call(owner, "/share", "POST", {})).status, 404);
     assert.equal((await call(other, "", "POST", {})).status, 404);
     assert.equal((await fetch(url, { method: "POST", headers: { ...owner.headers, "X-CSRF-Token": "" }, body: "{}" })).status, 403);
@@ -90,6 +95,11 @@ test("3D model: owner scoped generation, file and AR share link", { timeout: 240
     assert.equal(file.headers.get("content-type"), "model/gltf-binary");
     assert.deepEqual(Buffer.from(await file.arrayBuffer()), glb());
     assert.equal((await call(other, "/file")).status, 404);
+    const sourcePreview = await call(owner, "/input-preview");
+    assert.equal(sourcePreview.headers.get("content-type"), "image/webp");
+    assert.equal(sourcePreview.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(Buffer.from(await sourcePreview.arrayBuffer()), preview);
+    assert.equal((await call(other, "/input-preview")).status, 404);
     assert.equal((await call(other, "/share", "POST", {})).status, 404);
 
     const { data } = await (await call(owner, "/share", "POST", {})).json() as { data: { token: string; expiresAt: string } };
@@ -105,7 +115,7 @@ test("3D model: owner scoped generation, file and AR share link", { timeout: 240
     assert.equal(failed.status, "failed");
     assert.match(failed.message!, /hết lượt GPU/);
     assert.equal((await call(owner, "/file")).status, 200, "a failed retry keeps the previous model");
-    assert.deepEqual(await readdir(join(temp, "models")), [image._id + ".glb"]);
+    assert.deepEqual(await readdir(join(temp, "models")), [image._id + ".glb", image._id + ".source.webp"]);
 
     await ImageModel.updateOne({ _id: image._id }, { $set: { deletedAt: new Date() } });
     assert.equal((await fetch(base + "/ar/" + data.token + "/model.glb")).status, 404);

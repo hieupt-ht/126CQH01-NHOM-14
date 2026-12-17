@@ -4,6 +4,7 @@ import DashboardPage from "./pages/dashboard/DashboardPage";
 import LoginPage from "./pages/auth/LoginPage";
 import RegisterPage from "./pages/auth/RegisterPage";
 import CreateImagePage from "./pages/create/CreateImagePage";
+import SharedThreadPage from "./pages/create/SharedThreadPage";
 import LibraryPage from "./pages/library/LibraryPage";
 import ImageDetailPage from "./pages/detail/ImageDetailPage";
 import HistoryPage from "./pages/history/HistoryPage";
@@ -14,6 +15,7 @@ import AccountSettingsPage from "./pages/settings/AccountSettingsPage";
 function PageRoutes() {
   const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
   if (pathname === "/ar") return <ArPage />;
+  if (pathname === "/shared") return <SharedThreadPage />;
   if (pathname === "/login") return <LoginPage />;
   if (pathname === "/register") return <RegisterPage />;
   if (pathname === "/app/create") return <CreateImagePage threadId={null} />;
@@ -44,7 +46,7 @@ function NotFoundPage() {
       onSearch={() => undefined}
       favoritesOnly={false}
       onFavorites={() => undefined}
-      onCompose={() => window.location.assign("/app/create")}
+
       showSearch={false}
     >
       <section className="detail-state" aria-labelledby="not-found-title">

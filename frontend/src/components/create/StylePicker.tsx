@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { styleOptions, type ImageStyle } from "../../domain/generationOptions";
 import Icon from "../ui/Icon";
 import watercolor from "../../assets/styles/watercolor-reference.png";
@@ -31,19 +32,28 @@ export function StyleArtwork({ style }: { style: Exclude<ImageStyle, "none"> }) 
   </span>;
 }
 
-export default function StylePicker({ value, onChange, disabled, onCommit }: {
-  value: ImageStyle; onChange: (style: ImageStyle) => void; disabled: boolean; onCommit?: () => void;
+export default function StylePicker({ value, onChange, disabled, onCommit, horizontal = false }: {
+  value: ImageStyle; onChange: (style: ImageStyle) => void; disabled: boolean; onCommit?: () => void; horizontal?: boolean;
 }) {
-  return <fieldset className="style-picker" disabled={disabled} aria-describedby="style-picker-note">
+  const strip = useRef<HTMLDivElement>(null);
+  const scrollStyles = (direction: number) => {
+    const list = strip.current;
+    if (list) list.scrollBy({ left: direction * list.clientWidth * 0.8 });
+  };
+  return <fieldset className={horizontal ? "style-picker style-picker--horizontal" : "style-picker"} disabled={disabled} aria-describedby="style-picker-note">
     <legend>Phong cách tạo ảnh</legend>
     <label className="style-picker__free">
-      <input type="radio" name="imageStyle" value="none" checked={value === "none"} onChange={event => { onChange("none"); if ((event.nativeEvent as MouseEvent).detail > 0) onCommit?.(); }} onClick={event => { if (event.detail > 0 && value === "none") onCommit?.(); }} />
+      <input type="radio" name="imageStyle" value="none" checked={value === "none"} onChange={() => onChange("none")} onClick={event => { if (event.detail > 0) onCommit?.(); }} />
       <span>Theo mô tả của tôi</span><small>Không thêm phong cách</small>
     </label>
-    <div className="style-picker__grid">
+    {horizontal && <div className="style-picker__navigation">
+      <button type="button" className="studio-icon-button" aria-label="Cuộn phong cách sang trái" onClick={() => scrollStyles(-1)}><Icon name="arrow" size={15} /></button>
+      <button type="button" className="studio-icon-button" aria-label="Cuộn phong cách sang phải" onClick={() => scrollStyles(1)}><Icon name="arrow" size={15} /></button>
+    </div>}
+    <div ref={strip} className="style-picker__grid">
       {styleOptions.filter(option => option.value !== "none").map(option =>
         <label key={option.value} className={`style-card ${value === option.value ? "style-card--selected" : ""}`}>
-          <input type="radio" name="imageStyle" value={option.value} checked={value === option.value} onChange={event => { onChange(option.value); if ((event.nativeEvent as MouseEvent).detail > 0) onCommit?.(); }} onClick={event => { if (event.detail > 0 && value === option.value) onCommit?.(); }} />
+          <input type="radio" name="imageStyle" value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} onClick={event => { if (event.detail > 0) onCommit?.(); }} />
           <StyleArtwork style={option.value} />
           <span className="style-card__name">{option.label}</span>
           <span className="style-card__check" aria-hidden="true"><Icon name="check" size={14} /></span>

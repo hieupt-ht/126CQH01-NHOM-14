@@ -3,6 +3,7 @@ import DashboardLayout from "../../layouts/DashboardLayout";
 import { api } from "../../services/api";
 import { useResource, type ImageRecord } from "../../services/resources";
 import { imageBackHref } from "../../services/listNavigation";
+import ImageFavoriteButton from "../../components/library/ImageFavoriteButton";
 import PrivateImage from "../../components/library/PrivateImage";
 import ImageActionDialog, { type ImageAction } from "../../components/library/ImageActionDialog";
 import MotionPreview from "../../components/create/MotionPreview";
@@ -16,12 +17,13 @@ export default function ImageDetailPage({ imageId }: { imageId: string }) {
   const videos = useResource<{ items: { id: string; prompt: string; durationSeconds: number; createdAt: string; contentUrl: string }[] }>("/images/" + encodeURIComponent(imageId) + "/videos");
   const [action, setAction] = useState<ImageAction | null>(null);
   const [showMotion, setShowMotion] = useState(false);
+  const [favoriteError, setFavoriteError] = useState("");
   const [message, setMessage] = useState("");
   const lightbox = useRef<HTMLDialogElement>(null);
   const backHref = imageBackHref(window.location.search);
   const historyBack = backHref.split("?")[0] === "/app/history";
   return <DashboardLayout search="" onSearch={() => undefined} favoritesOnly={false}
-    onFavorites={() => undefined} onCompose={() => undefined} activeItem={historyBack ? "history" : "library"} showSearch={false}>
+    onFavorites={() => undefined} activeItem={historyBack ? "history" : "library"} showSearch={false}>
     <div className="detail-page">
       <nav className="detail-breadcrumb" aria-label="Điều hướng chi tiết">
         <a className="studio-button studio-button--subtle detail-back" href={backHref}><Icon name="arrow" size={18} />{historyBack ? "Quay lại lịch sử" : "Quay lại thư viện"}</a>
@@ -55,7 +57,9 @@ export default function ImageDetailPage({ imageId }: { imageId: string }) {
           <h1>{image.title}</h1>
           <p className="detail-date">Đã tạo {new Date(image.createdAt).toLocaleString("vi-VN")}</p>
           <dl className="detail-meta"><div className="detail-meta__item"><dt>Kích thước</dt><dd>{image.width} × {image.height}</dd></div><div className="detail-meta__item"><dt>Định dạng · Dung lượng</dt><dd>{image.format.toUpperCase()} · {(image.bytes / 1024).toFixed(0)} KB</dd></div><div className="detail-meta__item detail-meta__item--wide"><dt>Model</dt><dd>{image.model || "Không có thông tin"}</dd></div></dl>
+          {favoriteError && <p role="alert">{favoriteError}</p>}
           <div className="detail-actions">
+            <ImageFavoriteButton key={image.id} image={image} onChange={reload} onError={setFavoriteError} />
             <a className="studio-button studio-button--primary" href={image.downloadUrl}>Tải ảnh</a>
             <button className="studio-button studio-button--subtle" type="button" onClick={() => setShowMotion(true)}>Tạo ảnh động</button>
             <ModelButton key={image.id} imageId={image.id} initial={image.model3d} />

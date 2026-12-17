@@ -81,7 +81,7 @@ try {
   const password = "isolated-test-password";
   await page.goto(origin + "/register");
   await page.getByLabel("Họ và tên", { exact: true }).fill("Browser test");
-  await page.getByLabel("Địa chỉ email", { exact: true }).fill(email);
+  await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Mật khẩu", { exact: true }).fill(password);
   await page.getByLabel("Xác nhận mật khẩu", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
@@ -104,13 +104,13 @@ try {
   for (let i = 0; i < jobs.length; i++)
     await GenerationModel.updateOne({ _id: jobs[i]._id }, { $set: { imageId: images[i]._id } });
   await page.goto(origin + "/login");
-  await page.getByLabel("Địa chỉ email", { exact: true }).fill(email);
+  await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Mật khẩu", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await page.waitForURL(/\/app/);
   // Shared account placement must not depend on a page showing the search field.
   const accountRoutes = ["/app", "/app/create", "/app/library", "/app/history", "/app/settings", "/app/images/" + images[0]._id];
-  for (const theme of ["dark", "light"]) {
+  for (const theme of process.env.PLAYWRIGHT_AVATAR_ONLY === "1" ? [] : ["dark", "light"]) {
     await page.goto(origin + "/app/settings");
     const toggle = page.getByRole("button", { name: theme === "light" ? "Chuyển sang chế độ sáng" : "Chuyển sang chế độ tối", exact: true });
     if (await toggle.count()) await toggle.click();
@@ -131,7 +131,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(origin + "/app/settings");
   const nameInput = page.getByLabel("Tên hiển thị", { exact: true });
-  const editProfile = page.getByRole("button", { name: "Chỉnh sửa hồ sơ", exact: true });
+  const editProfile = page.getByRole("button", { name: "Đổi tên hiển thị", exact: true });
   await editProfile.click();
   await nameInput.fill("   ");
   await page.getByText("Vui lòng nhập tên hiển thị.", { exact: true }).waitFor();
@@ -148,26 +148,49 @@ try {
   await page.locator(".account-menu__name strong").getByText(updatedDisplayName, { exact: true }).waitFor();
   assert.equal(await page.locator(".account-menu__trigger .account-avatar").textContent(), "NA");
   assert.equal((await UserModel.findById(user._id))!.displayName, updatedDisplayName);
-  const avatarFile = page.getByLabel("Thay ảnh avatar", { exact: true });
+  const avatarFile = page.locator("#settings-avatar-file");
+  const chooserReady = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Chọn ảnh đại diện", exact: true }).click();
+  await chooserReady;
   await avatarFile.setInputFiles({ name: "invalid.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") });
   await page.getByText("Chọn ảnh PNG, JPEG hoặc WebP tối đa 2 MB.", { exact: true }).waitFor();
   await avatarFile.setInputFiles({ name: "avatar-fixture.png", mimeType: "image/png", buffer: bytes });
   await page.getByText("Ảnh xem trước · Chưa lưu", { exact: true }).waitFor();
   assert.equal(avatarObjects.size, 0, "selecting a file must not upload it");
   await page.getByRole("button", { name: "Lưu ảnh đại diện", exact: true }).click();
-  await page.getByText("Đã cập nhật ảnh đại diện.", { exact: true }).waitFor();
+  const uploadToast = page.getByRole("status").filter({ hasText: "Đã cập nhật ảnh đại diện." });
+  await uploadToast.waitFor();
   await page.locator(".account-menu__trigger .account-avatar img").waitFor();
   await page.waitForFunction(() => {
     const image = document.querySelector(".account-menu__trigger .account-avatar img") as HTMLImageElement;
     return image?.complete && image.naturalWidth > 0;
   });
   assert.equal(avatarObjects.size, 1);
+  await uploadToast.waitFor({ state: "hidden", timeout: 3500 });
   await page.reload();
   await page.waitForFunction(() => (document.querySelector("#settings-display-name") as HTMLInputElement)?.value === "Nguyễn Minh An");
   await page.screenshot({ path: resolve(output, "profile-settings-1280.png"), fullPage: true });
   await page.locator(".account-menu__trigger .account-avatar img").waitFor();
   await page.setViewportSize({ width: 360, height: 900 });
   await page.screenshot({ path: resolve(output, "profile-settings-360.png"), fullPage: true });
+  await page.getByRole("button", { name: "Thao tác ảnh đại diện", exact: true }).click();
+  await page.getByRole("button", { name: "Gỡ ảnh đại diện", exact: true }).click();
+  const removalToast = page.getByRole("status").filter({ hasText: "Đã gỡ ảnh đại diện." });
+  await removalToast.waitFor();
+  await page.waitForFunction(() => document.querySelector(".account-menu__trigger .account-avatar")?.textContent === "NA");
+  assert.equal(await page.locator(".settings-avatar").textContent(), "NA");
+  assert.equal(avatarObjects.size, 0);
+  await removalToast.waitFor({ state: "hidden", timeout: 3500 });
+  if (process.env.PLAYWRIGHT_AVATAR_ONLY === "1") {
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((value: string) => localStorage.setItem("flux.theme", value), theme);
+      await page.reload();
+      await page.getByRole("button", { name: "Chọn ảnh đại diện", exact: true }).waitFor();
+      assert.equal(await page.locator(".settings-avatar").textContent(), "NA");
+      assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
+    }
+    console.log("Avatar picker, upload and removal passed on Chrome.");
+  } else {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.equal(generationPosts, 0);
   await page.goto(origin + "/app/library");
@@ -216,7 +239,7 @@ try {
   assert.equal(revoked.status(), 401, "logout revokes the previous session immediately");
   await page.goto(renamedDetailUrl);
   await page.waitForURL(origin + "/login");
-  await page.getByLabel("Địa chỉ email", { exact: true }).fill(email);
+  await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Mật khẩu", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await page.waitForURL(/\/app/);
@@ -238,7 +261,7 @@ try {
   });
   assert.equal(otherRegistration.status(), 201);
   await other.goto(origin + "/login");
-  await other.getByLabel("Địa chỉ email", { exact: true }).fill(otherEmail);
+  await other.getByLabel("Email", { exact: true }).fill(otherEmail);
   await other.getByLabel("Mật khẩu", { exact: true }).fill(password);
   await other.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await other.waitForURL(/\/app/);
@@ -422,6 +445,7 @@ try {
     consoleErrors: errors, checks: ["register/login", "cursor refresh", "scroll return", "detail and library rename persistence", "logout revocation", "protected-route redirect", "relogin persistence", "private download exact bytes", "two-account ownership read/write/file/job", "modal focus trap", "Escape/focus", "library and detail file fallback/retry", "job deep link", "detail and library soft-delete/history", "sidebar refresh on accept and terminal"] };
   await writeFile(resolve(output, "report.json"), JSON.stringify(report, null, 2));
   console.info(JSON.stringify(report, null, 2));
+  }
 } finally {
   await browser?.close();
   await vite?.close();

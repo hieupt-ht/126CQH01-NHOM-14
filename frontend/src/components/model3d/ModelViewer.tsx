@@ -31,7 +31,12 @@ export default function ModelViewer({ src, alt, ar = false, onError }: {
     alt,
     "camera-controls": true,
     "touch-action": "pan-y",
-    "shadow-intensity": "1",
+    ...(ar ? { "shadow-intensity": "1" } : {
+      "environment-image": "neutral",
+      "tone-mapping": "neutral",
+      "shadow-intensity": "0.45",
+      "shadow-softness": "0.8",
+    }),
     ...(ar ? { ar: true, "ar-modes": "webxr scene-viewer" } : {}),
   }, ar ? createElement("button", { slot: "ar-button", className: "studio-button studio-button--primary model-viewer__ar" }, "Đặt vào phòng của bạn") : null);
 }

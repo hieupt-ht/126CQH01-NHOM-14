@@ -8,7 +8,7 @@ import type { ThreadRecord } from "../../services/threads";
 const BOTTOM_SLACK_PX = 80;
 
 export default function ThreadTimeline({
-  entries, thread, hasOlder, loadOlder, onFork, onMotion, forkingId = null, seedImage = null, seedDeleted = false, empty,
+  entries, thread, hasOlder, loadOlder, onFork, onMotion, forkingId = null, seedImage = null, seedDeleted = false, empty, composer, scrollToLatest,
 }: {
   entries: GenerationRecord[];
   thread: ThreadRecord | null;
@@ -23,6 +23,8 @@ export default function ThreadTimeline({
   seedDeleted?: boolean;
   /** Shown when there is nothing to display (new thread, preview, empty thread). */
   empty?: ReactNode;
+  composer: ReactNode;
+  scrollToLatest: number;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -32,6 +34,8 @@ export default function ThreadTimeline({
   const loadingOlder = useRef(false);
   const lastId = useRef<string | undefined>(undefined);
   const statuses = useRef(new Map<string, GenerationRecord["status"]>());
+  const latestRequest = useRef(scrollToLatest);
+  const [showLatest, setShowLatest] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);
   const [announcement, setAnnouncement] = useState("");
 
@@ -68,6 +72,8 @@ export default function ThreadTimeline({
     const box = scroller.current;
     if (!box) return;
     const newest = entries.at(-1)?.id;
+    const jumpRequested = latestRequest.current !== scrollToLatest;
+    latestRequest.current = scrollToLatest;
     // Apply the snapshot only on the render that actually prepended (first entry changed), not on
     // an unrelated poll update that lands while the older page is loading.
     if (restore.current && entries[0]?.id !== restore.current.firstId) {
@@ -75,11 +81,11 @@ export default function ThreadTimeline({
       restore.current = null;
     } else if (restore.current) {
       // Waiting for the prepend; keep the reader's position untouched.
-    } else if (newest !== lastId.current && atBottom.current) {
+    } else if (jumpRequested || (newest !== lastId.current && atBottom.current)) {
       box.scrollTop = box.scrollHeight;
     }
     lastId.current = newest;
-  }, [entries]);
+  }, [entries, scrollToLatest]);
 
   // Images load after layout; stay pinned to the bottom only if the reader already was there.
   useEffect(() => {
@@ -87,8 +93,10 @@ export default function ThreadTimeline({
     if (!box || !content) return;
     const observer = new ResizeObserver(() => {
       if (atBottom.current && !restore.current) box.scrollTop = box.scrollHeight;
+      setShowLatest(box.scrollHeight - box.scrollTop - box.clientHeight >= BOTTOM_SLACK_PX);
     });
     observer.observe(content);
+    observer.observe(box);
     return () => observer.disconnect();
   }, []);
 
@@ -107,40 +115,52 @@ export default function ThreadTimeline({
       onScroll={(event) => {
         const box = event.currentTarget;
         atBottom.current = box.scrollHeight - box.scrollTop - box.clientHeight < BOTTOM_SLACK_PX;
+        setShowLatest(!atBottom.current);
       }}>
-      <div ref={list} className="chat-timeline__content">
-        {hasOlder && (
-          <div ref={sentinel} className="chat-timeline__older">
-            <button type="button" className="studio-button studio-button--subtle" disabled={olderBusy}
-              onClick={() => { void requestOlder(); }}>
-              <Icon name="history" size={14} />{olderBusy ? "Đang tải…" : "Tải các lần tạo cũ hơn"}
-            </button>
-          </div>
-        )}
-        {forked && !hasOlder && (
-          <section className="chat-seed" aria-label="Ảnh khởi đầu của cuộc tách">
-            {thread?.seedImageId && (seedDeleted ? (
-              <div className="chat-entry__placeholder chat-seed__image"><Icon name="image" size={18} /><strong>Ảnh khởi đầu đã bị xóa</strong></div>
-            ) : seedImage ? (
-              <PrivateImage src={seedImage.contentUrl} title={(seedImage.prompt || seedImage.title).slice(0, 100)} className="chat-seed__image" />
-            ) : null)}
-            <p>
-              <Icon name="copy" size={14} />
-              {thread?.forkedFrom?.title ? (
-                <>Tách từ cuộc <a href={"/app/create/" + encodeURIComponent(thread.forkedFrom.threadId)}>{thread.forkedFrom.title}</a></>
-              ) : "Tách từ một cuộc khác"}
-            </p>
-          </section>
-        )}
-        {entries.length === 0 && !forked ? empty : (
-          <ol className="chat-timeline__list">
-            {entries.map((job) => (
-              <TimelineEntry key={job.id} job={job} onFork={onFork} onMotion={onMotion} forking={forkingId === job.id} />
-            ))}
-          </ol>
-        )}
+      <div ref={list} className="chat-timeline__body">
+        <div className="chat-timeline__content">
+          {hasOlder && (
+            <div ref={sentinel} className="chat-timeline__older">
+              <button type="button" className="studio-button studio-button--subtle" disabled={olderBusy}
+                onClick={() => { void requestOlder(); }}>
+                <Icon name="history" size={14} />{olderBusy ? "Đang tải…" : "Tải các lần tạo cũ hơn"}
+              </button>
+            </div>
+          )}
+          {forked && !hasOlder && (
+            <section className="chat-seed" aria-label="Ảnh khởi đầu của cuộc tách">
+              {thread?.seedImageId && (seedDeleted ? (
+                <div className="chat-entry__placeholder chat-seed__image"><Icon name="image" size={18} /><strong>Ảnh khởi đầu đã bị xóa</strong></div>
+              ) : seedImage ? (
+                <PrivateImage src={seedImage.contentUrl} title={(seedImage.prompt || seedImage.title).slice(0, 100)} className="chat-seed__image" />
+              ) : null)}
+              <p>
+                <Icon name="copy" size={14} />
+                {thread?.forkedFrom?.title ? (
+                  <>Tách từ cuộc <a href={"/app/create/" + encodeURIComponent(thread.forkedFrom.threadId)}>{thread.forkedFrom.title}</a></>
+                ) : "Tách từ một cuộc khác"}
+              </p>
+            </section>
+          )}
+          {entries.length === 0 && !forked ? empty : (
+            <ol className="chat-timeline__list">
+              {entries.map((job) => (
+                <TimelineEntry key={job.id} job={job} onFork={onFork} onMotion={onMotion} forking={forkingId === job.id} />
+              ))}
+            </ol>
+          )}
+        </div>
+        {composer}
       </div>
     </div>
+    {showLatest && <button type="button" className="studio-button studio-button--subtle chat-timeline__latest" onClick={() => {
+      const box = scroller.current;
+      if (!box) return;
+      box.focus({ preventScroll: true });
+      box.scrollTop = box.scrollHeight;
+    }}>
+      <Icon name="chevron" size={16} />Về cuối cuộc trò chuyện
+    </button>}
     <p className="sr-only" aria-live="polite">{announcement}</p>
   </>);
 }

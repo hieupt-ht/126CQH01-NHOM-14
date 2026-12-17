@@ -87,6 +87,7 @@ Nếu phát hiện DB cũ có `name`, cần kiểm kê và thống nhất task m
 | `passwordHash` | string | Có | Hash do thư viện uy tín tạo; không trả/log |
 | `status` | string enum | Có | `active` mặc định; `disabled` |
 | `activeGenerationId` | ObjectId \| null | Có | `null`; tối đa một job hoạt động/user theo PRD |
+| `welcomePending` | boolean | Không | Tài khoản đăng ký mới được đặt `true`, chuyển thành `false` sau lần đăng nhập thành công đầu tiên. Bản ghi cũ thiếu trường được xem như đã hoàn tất. |
 | `lastGenerationAt` | Date \| null | Có | `null`; phục vụ khoảng cách nhận job |
 | `createdAt`, `updatedAt` | Date | Có | Tự quản lý timestamps |
 

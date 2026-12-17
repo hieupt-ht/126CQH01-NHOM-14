@@ -139,6 +139,75 @@ test("thread API: list, read, rename, hide, fork and threadId on generations", {
       assert.equal(thread.coverImageUrl, contentUrl(firstJob.imageId!));
     });
 
+    await t.test("shared snapshots enforce access, freeze the preview and revoke image access", async () => {
+      const path = "/threads/" + firstThread + "/share";
+      type Preview = { revision: string; preview: { title: string; entries: { prompt: string; imageUrl: string }[] } };
+      const original = await data<Preview>(await request(path));
+      assert.equal(original.preview.entries[0].imageUrl, contentUrl(firstJob.imageId!));
+      assert.equal((await request(path, "GET", undefined, b)).status, 404);
+      const invite = { revision: original.revision, mode: "invited", emails: ["threads-b@example.test"] };
+      assert.equal((await request(path, "POST", invite, a, null)).status, 403);
+      assert.equal((await request(path, "POST", invite, b)).status, 409);
+      assert.equal((await request("/threads/" + firstThread, "PATCH", { title: "Tên tạm" })).status, 200);
+      assert.equal((await request(path, "POST", invite)).status, 409);
+      assert.equal((await request("/threads/" + firstThread, "PATCH", { title: original.preview.title })).status, 200);
+      const created = await request(path, "POST", invite);
+      assert.equal(created.status, 201);
+      const share = await data<{ token: string }>(created);
+      const sharedPath = "/shared-threads/" + share.token;
+      const sharedImage = sharedPath + "/images/" + firstJob.imageId;
+      assert.equal((await fetch(base + sharedPath)).status, 401);
+      assert.equal((await request(sharedPath, "GET", undefined, c)).status, 403);
+      assert.equal((await request(sharedImage, "GET", undefined, c)).status, 403);
+      assert.equal((await request("/threads/" + firstThread, "PATCH", { title: "Tên sau chia sẻ" })).status, 200);
+      const invited = await request(sharedPath, "GET", undefined, b);
+      assert.equal(invited.status, 200);
+      assert.equal(invited.headers.get("cache-control"), "private, no-store");
+      const sharedSnapshot = await data<Preview["preview"]>(invited);
+      assert.deepEqual(sharedSnapshot, {
+        ...original.preview,
+        entries: [{ prompt: original.preview.entries[0].prompt, imageUrl: "/api/v1" + sharedImage }],
+      });
+      assert.equal((await request(sharedPath + "/images/" + new Types.ObjectId(), "GET", undefined, b)).status, 404);
+      const content = await request(sharedImage, "GET", undefined, b);
+      assert.equal(content.status, 200);
+      assert.ok((await content.arrayBuffer()).byteLength > 0);
+      assert.equal((await request(path + "?version=" + share.token.split(".")[1], "DELETE")).status, 204);
+      assert.equal((await request(sharedImage, "GET", undefined, b)).status, 404);
+      assert.equal((await request("/threads/" + firstThread, "PATCH", { title: original.preview.title })).status, 200);
+      const published = await request(path, "POST", { revision: original.revision, mode: "link", emails: [] });
+      assert.equal(published.status, 201);
+      const publicShare = await data<{ token: string }>(published);
+      assert.notEqual(publicShare.token, share.token);
+      assert.equal((await fetch(base + "/shared-threads/" + publicShare.token)).status, 200);
+      assert.equal((await request(path + "?version=" + share.token.split(".")[1], "DELETE")).status, 404);
+      assert.equal((await request(path + "?version=" + publicShare.token.split(".")[1], "DELETE")).status, 204);
+      const prepared = await request(path, "POST", { ...invite, emails: [] });
+      assert.equal(prepared.status, 201);
+      const privateShare = await data<{ token: string; invitedCount: number }>(prepared);
+      assert.equal(privateShare.invitedCount, 0);
+      const privateUrl = "/shared-threads/" + privateShare.token;
+      const accessPath = path + "?version=" + privateShare.token.split(".")[1];
+      assert.equal((await request(privateUrl)).status, 200);
+      assert.equal((await request(privateUrl, "GET", undefined, b)).status, 403);
+      const publicAccess = { mode: "link", emails: [] };
+      assert.equal((await request(accessPath, "PATCH", publicAccess, b)).status, 404);
+      assert.equal((await request(accessPath, "PATCH", publicAccess, a, null)).status, 403);
+      const updated = await request(accessPath, "PATCH", publicAccess);
+      assert.equal(updated.status, 200);
+      assert.equal((await data<{ token: string }>(updated)).token, privateShare.token);
+      assert.equal((await fetch(base + privateUrl)).status, 200);
+      assert.equal((await request(accessPath, "PATCH", { mode: "invited", emails: ["threads-b@example.test"] })).status, 200);
+      assert.equal((await fetch(base + privateUrl)).status, 401);
+      assert.equal((await request(privateUrl, "GET", undefined, b)).status, 200);
+      assert.equal((await request(accessPath, "PATCH", { mode: "invited", emails: ["threads-c@example.test"], append: true })).status, 200);
+      assert.equal((await request(accessPath, "PATCH", { mode: "link" })).status, 200);
+      assert.equal((await request(accessPath, "PATCH", { mode: "invited" })).status, 200);
+      assert.equal((await request(privateUrl, "GET", undefined, b)).status, 200);
+      assert.equal((await request(privateUrl, "GET", undefined, c)).status, 200);
+      assert.equal((await request(accessPath, "DELETE")).status, 204);
+    });
+
     await t.test("GET /threads paginates by lastActivityAt", async () => {
       const start = Date.parse("2026-12-01T00:00:00.000Z");
       const threads = await ThreadModel.create(Array.from({ length: 25 }, (_, i) => ({
@@ -156,6 +225,10 @@ test("thread API: list, read, rename, hide, fork and threadId on generations", {
       ids.push(...second.items.map((item) => item.id));
       assert.equal(new Set(ids).size, 25);
       assert.deepEqual(ids, threads.map((thread) => String(thread._id)));
+      const pinnedPath = "/threads/pinned?ids=" + threads[24]._id + "," + firstThread;
+      const pinned = await data<ThreadItem[]>(await request(pinnedPath, "GET", undefined, c));
+      assert.deepEqual(pinned.map((item) => item.id), [String(threads[24]._id)]);
+      assert.equal((await request("/threads/pinned?ids=bad", "GET", undefined, c)).status, 400);
       for (const query of ["limit=0", "limit=51", "cursor=bad", "userId=" + a.id])
         assert.equal((await request("/threads?" + query, "GET", undefined, c)).status, 400, query);
       const oldest = String(threads[24]._id);

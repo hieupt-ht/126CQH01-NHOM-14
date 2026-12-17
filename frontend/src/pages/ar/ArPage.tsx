@@ -3,7 +3,7 @@ import ModelViewer from "../../components/model3d/ModelViewer";
 import "../../components/model3d/Model3d.css";
 
 const ImageTargetCamera = lazy(() => import("./ImageTargetCamera"));
-const LOAD_ERROR = "Không mở được mô hình. Liên kết có thể đã hết hạn; hãy tạo mã QR mới.";
+const MODEL_LINK_ERROR = "Không mở được mô hình. Liên kết có thể đã hết hạn; hãy tạo mã QR mới.";
 
 export default function ArPage() {
   const token = window.location.hash.slice(1);
@@ -23,12 +23,12 @@ export default function ArPage() {
       </div>
       {cameraMode ? <Suspense fallback={<p role="status">Đang tải chế độ camera…</p>}>
         <ImageTargetCamera src={src} />
-      </Suspense> : failed ? <p role="alert">{LOAD_ERROR}</p> : <>
+      </Suspense> : failed ? <p role="alert">{MODEL_LINK_ERROR}</p> : <>
         <p className="model-dialog__hint">
           Kéo để xoay mô hình. Nếu máy hỗ trợ AR, bấm “Đặt vào phòng của bạn” để đặt mô hình trên sàn hoặc mặt bàn.
         </p>
         <ModelViewer ar src={src} alt="Mô hình 3D" onError={() => setFailed(true)} />
       </>}
-    </> : <p role="alert">{LOAD_ERROR}</p>}
+    </> : <p role="alert">{MODEL_LINK_ERROR}</p>}
   </main>;
 }

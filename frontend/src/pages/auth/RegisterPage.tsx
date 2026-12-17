@@ -6,7 +6,7 @@ import ThemeToggle from "../../components/ui/ThemeToggle";
 import loginArtwork from "../../assets/auth/login-aurora.png";
 import "./LoginPage.css";
 import "./RegisterPage.css";
-import { api } from "../../services/api";
+import { api, ApiError } from "../../services/api";
 import { UI_PREVIEW } from "../../services/uiPreview";
 
 type RegisterField = "fullName" | "email" | "password" | "confirmPassword";
@@ -121,7 +121,9 @@ export default function RegisterPage() {
       window.location.assign("/login");
     } catch (error) {
       setFeedback(
-        error instanceof Error ? error.message : "Không thể đăng ký.",
+        error instanceof ApiError && error.code === "EMAIL_IN_USE"
+          ? "Email đã được sử dụng."
+          : error instanceof Error ? error.message : "Không thể đăng ký.",
       );
     } finally {
       setIsSubmitting(false);
@@ -129,9 +131,9 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="login-page register-page">
+    <main className="login-page login-page--compact-copy register-page">
       <a className="login-skip-link" href="#register-form">
-        Chuyển đến form đăng ký
+        {"Chuyển đến form đăng ký"}
       </a>
 
       <section
@@ -150,41 +152,15 @@ export default function RegisterPage() {
         <div className="login-showcase__brand">
           <Brand href="/" />
         </div>
-        <span className="login-showcase__edition">THE MIDNIGHT COLLECTION</span>
-
         <div className="login-showcase__story">
-          <div className="login-showcase__eyebrow">
-            <span />
-            KHÔNG GIAN SÁNG TẠO
-          </div>
-          <h1 id="register-showcase-title">
-            Bắt đầu từ
-            <br />
-            <span>ý tưởng</span> của bạn.
-          </h1>
-          <p>
-            Một tài khoản nhỏ. Một thế giới rộng lớn.
-            <br />
-            Nơi cảm hứng bắt đầu thành hình.
-          </p>
-          <div className="login-showcase__features">
-            <span>
-              <Icon name="sparkles" size={16} />
-              Tự do sáng tạo
-            </span>
-            <span>
-              <Icon name="image" size={16} />
-              Lưu giữ cảm hứng
-            </span>
-          </div>
+          <h2 id="register-showcase-title">
+            {"Tạo ảnh từ"} <span>mô tả.</span>
+          </h2>
+          <p>Viết ý tưởng, chọn phong cách và lưu ảnh vào thư viện của bạn.</p>
         </div>
 
         <div className="login-showcase__footer">
-          <span>
-            <Icon name="sparkles" size={13} />
-            ARTWORK MINH HỌA
-          </span>
-          <span>Một ý tưởng. Vô vàn khả năng.</span>
+          <span>Ảnh minh họa</span>
         </div>
       </section>
 
@@ -201,29 +177,10 @@ export default function RegisterPage() {
         </div>
 
         <div className="register-card">
-          <div className="login-card__emblem" aria-hidden="true">
-            <Icon name="sparkles" size={26} />
-          </div>
           <header className="login-heading register-heading">
-            <span className="login-heading__eyebrow">
-              KHÔNG GIAN SÁNG TẠO CỦA BẠN
-            </span>
-            <h2 id="register-title">
-              Tạo
-              <br />
-              tài khoản<span>.</span>
-            </h2>
-            <p>
-              Tham gia FLUX STUDIO và bắt đầu biến những ý tưởng thành hình ảnh.
-            </p>
+            <h1 id="register-title">Tạo tài khoản</h1>
+            <p>Tạo ảnh từ mô tả và lưu tác phẩm vào thư viện cá nhân.</p>
           </header>
-
-          <div className="login-register register-login">
-            <span>Đã có tài khoản?</span>
-            <a className="login-register__upcoming register-login-link" href="/login">
-              Đăng nhập
-            </a>
-          </div>
 
           <form
             className="register-form"
@@ -234,7 +191,7 @@ export default function RegisterPage() {
             <RegisterField
               field="fullName"
               label="Họ và tên"
-              placeholder="Nhập họ và tên của bạn"
+              placeholder="Nhập họ và tên"
               type="text"
               icon="sparkles"
               value={values.fullName}
@@ -247,7 +204,7 @@ export default function RegisterPage() {
             />
             <RegisterField
               field="email"
-              label="Địa chỉ email"
+              label="Email"
               placeholder="ban@example.com"
               type="email"
               icon="mail"
@@ -263,7 +220,7 @@ export default function RegisterPage() {
             <PasswordField
               field="password"
               label="Mật khẩu"
-              placeholder="Tạo mật khẩu của bạn"
+              placeholder="Tạo mật khẩu"
               value={values.password}
               error={isVisibleError("password") ? errors.password : undefined}
               visible={showPassword}
@@ -277,7 +234,7 @@ export default function RegisterPage() {
             <PasswordField
               field="confirmPassword"
               label="Xác nhận mật khẩu"
-              placeholder="Nhập lại mật khẩu của bạn"
+              placeholder="Nhập lại mật khẩu"
               value={values.confirmPassword}
               error={
                 isVisibleError("confirmPassword")
@@ -310,20 +267,13 @@ export default function RegisterPage() {
             )}
           </form>
 
-          <div className="login-card__closing">
-            <span />
-            <Icon name="sparkles" size={14} />
-            <span />
+          <div className="login-register register-login">
+            <span>Đã có tài khoản?</span>
+            <a className="login-register__upcoming register-login-link" href="/login">
+              {"Đăng nhập"}
+            </a>
           </div>
-          <p className="login-card__note">
-            Những điều tuyệt vời bắt đầu từ trí tưởng tượng.
-          </p>
         </div>
-
-        <footer className="login-panel__footer">
-          <span>FLUX STUDIO</span>
-          <span>Được tạo nên cho những ý tưởng mới.</span>
-        </footer>
       </section>
     </main>
   );
@@ -412,6 +362,7 @@ function PasswordField({
   onChange: (field: RegisterField, value: string) => void;
   onBlur: (field: RegisterField) => void;
 }) {
+  const passwordHintId = field === "password" ? "register-password-hint" : undefined;
   const errorId = `register-${field}-error`;
   return (
     <div className="login-field">
@@ -433,22 +384,25 @@ function PasswordField({
           onChange={(event) => onChange(field, event.target.value)}
           onBlur={() => onBlur(field)}
           aria-invalid={Boolean(error)}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={[passwordHintId, error ? errorId : undefined].filter(Boolean).join(" ") || undefined}
         />
         <button
           className="login-password-toggle"
           type="button"
           onClick={onToggle}
           aria-label={
-            visible
-              ? `Ẩn ${label.toLocaleLowerCase()}`
-              : `Hiện ${label.toLocaleLowerCase()}`
+            (visible ? "Ẩn" : "Hiện") + " " + label.toLocaleLowerCase()
           }
           aria-pressed={visible}
         >
           <Icon name={visible ? "eye-off" : "eye"} size={18} />
         </button>
       </div>
+      {passwordHintId && (
+        <p className="register-password-hint" id={passwordHintId}>
+          {"Dùng từ 8 đến 128 ký tự."}
+        </p>
+      )}
       {error && (
         <p className="login-field__error" id={errorId} role="alert">
           <Icon name="info" size={13} />

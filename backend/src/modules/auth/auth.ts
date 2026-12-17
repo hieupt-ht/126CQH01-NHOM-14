@@ -249,6 +249,7 @@ export function createAuthRouter(config: AuthConfig): Router {
         displayName: input.displayName,
         email: input.email,
         passwordHash,
+        welcomePending: true,
       });
       response
         .status(201)
@@ -310,11 +311,15 @@ export function createAuthRouter(config: AuthConfig): Router {
         // Ignore an invalid or expired cookie while completing a valid login.
       }
     }
+    const welcome = user.welcomePending === true && (await UserModel.updateOne(
+      { _id: user._id, welcomePending: true },
+      { $set: { welcomePending: false } },
+    )).modifiedCount === 1;
     response.cookie(config.sessionCookieName, token, {
       ...cookieOptions(config),
       expires: expiresAt,
     });
-    response.json({ success: true, data: { user: userDto(user), csrfToken } });
+    response.json({ success: true, data: { user: userDto(user), csrfToken, welcome } });
   });
   router.get("/me", requireSession(config), (_request, response) => {
     response.json({

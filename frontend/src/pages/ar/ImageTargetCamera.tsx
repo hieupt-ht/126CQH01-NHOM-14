@@ -5,12 +5,14 @@ import type { ModelControls } from "./imageTracking";
 type CameraPhase = "loading" | "idle" | "preparing" | "opening" | "framing" | "searching" | "tracking";
 const MIN_ZOOM = 50;
 const MAX_ZOOM = 200;
+const MODEL_TIMEOUT_MS = 120_000;
+const TARGET_TIMEOUT_MS = 30_000;
 
 const messages: Record<CameraPhase, string> = {
   idle: "",
   loading: "Đang kiểm tra liên kết và tải mô hình 3D…",
   preparing: "Đang phân tích ảnh mốc…",
-  opening: "Đang mở camera…",
+  opening: "Đang chờ camera. Hãy cấp quyền nếu trình duyệt yêu cầu.",
   framing: "Đặt bìa sách hoặc mặt hộp vào trong khung rồi chụp.",
   searching: "Hướng camera vào bìa sách hoặc mặt hộp đã chọn.",
   tracking: "Đã nhận diện ảnh mốc.",
@@ -18,6 +20,29 @@ const messages: Record<CameraPhase, string> = {
 
 function cameraError(reason: unknown, fallback: string) {
   return reason instanceof Error && /^[A-ZÀ-Ỹ].*[.!]$/u.test(reason.message) ? reason.message : fallback;
+}
+
+async function withDeadline<T>(
+  signal: AbortSignal,
+  timeout: number,
+  message: string,
+  run: (stepSignal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const stepSignal = AbortSignal.any([signal, controller.signal]);
+  let onAbort: () => void = () => undefined;
+  const interrupted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(stepSignal.reason);
+    stepSignal.addEventListener("abort", onAbort, { once: true });
+  });
+  const timer = window.setTimeout(() => controller.abort(new Error(message)), timeout);
+  try {
+    stepSignal.throwIfAborted();
+    return await Promise.race([run(stepSignal), interrupted]);
+  } finally {
+    window.clearTimeout(timer);
+    stepSignal.removeEventListener("abort", onAbort);
+  }
 }
 
 export default function ImageTargetCamera({ src }: { src: string }) {
@@ -40,6 +65,7 @@ export default function ImageTargetCamera({ src }: { src: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const capture = useRef<(() => Promise<void>) | null>(null);
   const target = useRef<{ file: File; data: ArrayBufferLike } | null>(null);
+  const cachedModel = useRef<{ src: string; data: ArrayBuffer } | null>(null);
 
   useEffect(() => {
     const stopOnLeave = () => {
@@ -135,20 +161,24 @@ export default function ImageTargetCamera({ src }: { src: string }) {
     const feed = video.current!;
     setError("");
     setPhase("loading");
-    const timeout = window.setTimeout(() => {
-      if (signal.aborted) return;
-      stop();
-      setError("Tải mô hình, chuẩn bị ảnh hoặc mở camera quá lâu. Hãy kiểm tra kết nối và thử lại.");
-    }, 30_000);
-
     try {
-      const { captureTarget, loadSharedModel, prepareTarget, trackModel } = await import("./imageTracking");
+      const { captureTarget, loadSharedModel, prepareTarget, trackModel } = await withDeadline(
+        signal, TARGET_TIMEOUT_MS, "Tải chế độ camera quá lâu. Hãy kiểm tra kết nối và thử lại.",
+        () => import("./imageTracking"),
+      );
+      const cached = cachedModel.current;
+      const modelData = cached?.src === src ? cached.data : await withDeadline(
+        signal, MODEL_TIMEOUT_MS, "Tải mô hình 3D quá lâu. Hãy kiểm tra kết nối và thử lại.",
+        (stepSignal) => loadSharedModel(src, stepSignal),
+      );
       signal.throwIfAborted();
-      const modelData = await loadSharedModel(src, signal);
-      signal.throwIfAborted();
+      cachedModel.current = { src, data: modelData };
       if (file && target.current?.file !== file) {
         setPhase("preparing");
-        target.current = { file, data: await prepareTarget(file, signal) };
+        const data = await withDeadline(signal, TARGET_TIMEOUT_MS, "Phân tích ảnh mốc quá lâu. Hãy thử ảnh rõ hơn.",
+          (stepSignal) => prepareTarget(file, stepSignal));
+        signal.throwIfAborted();
+        target.current = { file, data };
       }
 
       setPhase("opening");
@@ -172,14 +202,17 @@ export default function ImageTargetCamera({ src }: { src: string }) {
       track?.addEventListener("ended", onCameraEnded, { once: true, signal });
       signal.addEventListener("abort", closeStream, { once: true });
       feed.srcObject = stream;
-      await feed.play();
+      await withDeadline(signal, TARGET_TIMEOUT_MS, "Camera đã mở nhưng không gửi hình ảnh. Hãy thử lại.", () => feed.play());
       signal.throwIfAborted();
       setAspect(`${feed.videoWidth} / ${feed.videoHeight}`);
       const beginTracking = async (data: ArrayBufferLike) => {
-        const modelControls = await trackModel(feed, canvas.current!, modelData, data, signal, (found) => {
-          if (!found) gesture.current = null;
-          setPhase(found ? "tracking" : "searching");
-        });
+        const modelControls = await withDeadline(
+          signal, TARGET_TIMEOUT_MS, "Khởi động nhận diện ảnh mốc quá lâu. Hãy thử lại.",
+          (stepSignal) => trackModel(feed, canvas.current!, modelData, data, stepSignal, (found) => {
+            if (!found) gesture.current = null;
+            setPhase(found ? "tracking" : "searching");
+          }),
+        );
         if (signal.aborted) return;
         controls.current = modelControls;
         setPhase("searching");
@@ -191,21 +224,15 @@ export default function ImageTargetCamera({ src }: { src: string }) {
           capture.current = null;
           setPhase("preparing");
           setError("");
-          const deadline = window.setTimeout(() => {
-            if (signal.aborted) return;
-            stop();
-            setError("Phân tích ảnh mốc quá lâu. Hãy thử lại với mặt có hình rõ hơn.");
-          }, 30_000);
           try {
-            const data = await captureTarget(feed, signal);
+            const data = await withDeadline(signal, TARGET_TIMEOUT_MS, "Phân tích ảnh mốc quá lâu. Hãy thử lại với mặt có hình rõ hơn.",
+              (stepSignal) => captureTarget(feed, stepSignal));
             await beginTracking(data);
           } catch (reason) {
             if (signal.aborted) return;
             capture.current = captureFrame;
             setPhase("framing");
             setError(cameraError(reason, "Không dùng được khung hình này. Hãy thử chụp lại."));
-          } finally {
-            window.clearTimeout(deadline);
           }
         };
         capture.current = captureFrame;
@@ -221,8 +248,6 @@ export default function ImageTargetCamera({ src }: { src: string }) {
       } else {
         setError(cameraError(reason, "Không khởi động được chế độ camera. Bạn vẫn có thể xem mô hình 3D."));
       }
-    } finally {
-      window.clearTimeout(timeout);
     }
   };
 
