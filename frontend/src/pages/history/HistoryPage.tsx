@@ -46,7 +46,6 @@ export default function HistoryPage() {
       onSearch={() => undefined}
       favoritesOnly={false}
       onFavorites={() => undefined}
-      onCompose={() => undefined}
       activeItem="history"
       showSearch={false}
     >

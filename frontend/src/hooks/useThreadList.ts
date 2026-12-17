@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listThreads, type ThreadRecord } from "../services/threads";
+import { listPinnedThreads, listThreads, type ThreadRecord } from "../services/threads";
 
 /**
  * Sidebar thread list. The server orders by the mutable `lastActivityAt`, so a cursor taken
  * before a submit can skip a thread that moved to the top. `refresh()` therefore always reloads
  * the FIRST page instead of appending.
  */
-export function useThreadList() {
+export function useThreadList(pinned: ReadonlySet<string>) {
   const [threads, setThreads] = useState<ThreadRecord[]>([]);
+  const [pinnedThreads, setPinnedThreads] = useState<ThreadRecord[]>([]);
+  const [pinnedError, setPinnedError] = useState("");
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -33,6 +35,22 @@ export function useThreadList() {
         if (current === generation.current) setLoading(false);
       });
   }, [revision]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const ids = [...pinned].filter((id) => /^[a-f0-9]{24}$/.test(id));
+    setPinnedError("");
+    if (!ids.length) {
+      setPinnedThreads([]);
+    } else {
+      void listPinnedThreads(ids, controller.signal).then((items) => {
+        if (!controller.signal.aborted) setPinnedThreads(items);
+      }).catch(() => {
+        if (!controller.signal.aborted) setPinnedError("Không tải được cuộc đã ghim. Hãy mở lại trang để thử lại.");
+      });
+    }
+    return () => controller.abort();
+  }, [pinned, revision]);
 
   const loadMore = useCallback(() => {
     if (!cursor || loadingMore.current) return;
@@ -63,10 +81,14 @@ export function useThreadList() {
     setThreads((items) => items.some((item) => item.id === thread.id)
       ? items.map((item) => (item.id === thread.id ? thread : item))
       : [thread, ...items]);
+    setPinnedThreads((items) => items.map((item) => item.id === thread.id ? thread : item));
   }, []);
   const remove = useCallback((id: string) => {
     setThreads((items) => items.filter((item) => item.id !== id));
+    setPinnedThreads((items) => items.filter((item) => item.id !== id));
   }, []);
 
-  return { threads, loading, error, loadMore, hasMore: cursor !== null, refresh, upsert, remove };
+  const loadedIds = new Set(threads.map(({ id }) => id));
+  const visible = [...threads, ...pinnedThreads.filter(({ id }) => pinned.has(id) && !loadedIds.has(id))];
+  return { threads: visible, loading, error: error || pinnedError, loadMore, hasMore: cursor !== null, refresh, upsert, remove };
 }

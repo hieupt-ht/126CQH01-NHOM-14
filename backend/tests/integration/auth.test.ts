@@ -184,7 +184,9 @@ test(
       assert.equal(protectedHeader.typ, "JWT");
       assert.equal(typeof payload.sub, "string");
       assert.equal(typeof payload.jti, "string");
-      const loggedIn = (await login.json()) as { data: { csrfToken: string } };
+      const loggedIn = (await login.json()) as { data: { csrfToken: string; welcome: boolean } };
+      assert.equal(loggedIn.data.welcome, true);
+      assert.equal((await UserModel.findById(user._id))?.welcomePending, false);
       assert.equal(JSON.stringify(loggedIn).includes(rawToken), false);
       const stored = await SessionModel.findOne({ userId: user._id }).select(
         "+tokenHash +csrfTokenHash",
@@ -253,6 +255,8 @@ test(
         email: account.email,
         password: account.password,
       });
+      assert.equal(nextLogin.status, 200);
+      assert.equal((await nextLogin.json()).data.welcome, false);
       const nextCookie = nextLogin.headers.get("set-cookie")!.split(";")[0];
       await SessionModel.updateMany(
         { userId: user._id },

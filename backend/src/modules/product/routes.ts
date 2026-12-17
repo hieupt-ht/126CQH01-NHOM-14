@@ -26,6 +26,7 @@ import type { StorageRegistry } from "../../storage/storage.js";
 import { digest } from "../../storage/storage.js";
 import { MAX_REFERENCE_IMAGE_BYTES, normalizeReferenceImage } from "../generations/reference-image.js";
 import { createThreadRouter } from "../threads/routes.js";
+import { createShareManagementRouter, createShareViewerRouter } from "../threads/sharing.js";
 import { cursorFor, jobDto, objectId, pageQuery, visibleThreadIdsOf } from "./http-helpers.js";
 
 import type { VideoExperiment } from "../video/video.js";
@@ -41,6 +42,10 @@ export type ProductDependencies = {
   userLimit?: number;
   appLimit?: number;
 };
+function normalizeImageSearch(value: string): string {
+  return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/\s+/g, " ").trim();
+}
+
 export function imageDto(image: ImageDocument) {
   return {
     id: String(image._id),
@@ -51,7 +56,7 @@ export function imageDto(image: ImageDocument) {
     height: image.height,
     format: image.format,
     bytes: image.bytes,
-    isFavorite: image.isFavorite,
+    isFavorite: image.isFavorite === true,
     model3d: modelState(image).status,
     contentUrl: "/api/v1/images/" + image._id + "/content",
     downloadUrl: "/api/v1/images/" + image._id + "/download",
@@ -62,6 +67,7 @@ export function createProductRouter(
   dependencies: ProductDependencies = {},
 ) {
   const router = Router();
+  router.use("/shared-threads", createShareViewerRouter(config, dependencies.registry));
   router.use(requireOrigin(config), requireSession(config));
   router.use((request, response, next) =>
     ["GET", "HEAD", "OPTIONS"].includes(request.method)
@@ -69,6 +75,7 @@ export function createProductRouter(
       : requireCsrf(request, response, next),
   );
   const owner = (response: Response) => principal(response).user._id;
+  router.use("/threads", createShareManagementRouter(owner));
   router.use("/threads", createThreadRouter(owner, dependencies.video));
   const avatarAttempts = new Map<string, { count: number; resetAt: number }>();
   router.put("/users/me/avatar", raw({ type: ["image/png", "image/jpeg", "image/webp"], limit: MAX_AVATAR_BYTES, inflate: false }), async (request, response) => {
@@ -82,6 +89,11 @@ export function createProductRouter(
     if (attempt.count >= 10 || (!avatarAttempts.has(key) && avatarAttempts.size >= 10000)) throw new AppError(429, "RATE_LIMITED", "Bạn thay ảnh quá nhanh. Vui lòng thử lại sau.");
     attempt.count++; avatarAttempts.set(key, attempt);
     const user = await dependencies.avatars.replace(owner(response), request.body, mime);
+    response.json({ success: true, data: { user: { id: String(user._id), displayName: user.displayName, email: user.email, createdAt: user.createdAt, avatarUrl: avatarUrl(user) } } });
+  });
+  router.delete("/users/me/avatar", async (_request, response) => {
+    if (!dependencies.avatars) throw new AppError(503, "STORAGE_NOT_CONFIGURED", "Chưa cấu hình kho ảnh đại diện.");
+    const user = await dependencies.avatars.remove(owner(response));
     response.json({ success: true, data: { user: { id: String(user._id), displayName: user.displayName, email: user.email, createdAt: user.createdAt, avatarUrl: avatarUrl(user) } } });
   });
   router.get("/users/me/avatar", async (_request, response) => {
@@ -117,6 +129,17 @@ export function createProductRouter(
   router.get("/images/:id/model/file", async (request, response) => {
     const service = models();
     await sendModel(response, await service.open(await ownedImage(request.params.id, response)));
+  });
+  router.get("/images/:id/model/input-preview", async (request, response) => {
+    const service = models();
+    const file = await service.openPreview(await ownedImage(request.params.id, response));
+    response.set({
+      "Content-Type": "image/webp",
+      "Content-Length": String(file.size),
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    await pipeline(file.stream, response).catch(() => { if (!response.destroyed) response.destroy(); });
   });
   router.post("/images/:id/model/share", async (request, response) => {
     const service = models();
@@ -297,14 +320,42 @@ export function createProductRouter(
     });
   });
   router.get("/images", async (request, response) => {
-    const { limit, filter } = pageQuery(request.query);
-    const images = await ImageModel.find({
-      userId: owner(response),
-      deletedAt: null,
-      ...filter,
-    })
-      .sort({ createdAt: -1, _id: -1 })
-      .limit(limit + 1);
+    const { search, favorite, ...paging } = parseInput(z.object({
+      search: z.string().trim().max(120).optional(),
+      favorite: z.literal("true").optional(),
+      cursor: z.string().optional(),
+      limit: z.string().optional(),
+    }).strict(), request.query);
+    const { limit, filter } = pageQuery(paging);
+    const userId = owner(response);
+    const scope = { userId, deletedAt: null, ...(favorite ? { isFavorite: true } : {}) };
+    const sort = { createdAt: -1, _id: -1 } as const;
+    const searchText = normalizeImageSearch(search ?? "");
+    const images: ImageDocument[] = [];
+    if (!searchText) {
+      images.push(...await ImageModel.find({ ...scope, ...filter }).sort(sort).limit(limit + 1));
+    } else {
+      // Match existing images without backfilling records or interpreting input as a regex.
+      const batchSize = 100;
+      let after = filter;
+      while (images.length <= limit) {
+        const batch = await ImageModel.find({ ...scope, ...after }).sort(sort).limit(batchSize);
+        const jobs = await GenerationModel.find({ userId, _id: { $in: batch.map(image => image.generationId) } })
+          .select("_id originalPrompt").lean();
+        const prompts = new Map(jobs.map(job => [String(job._id), normalizeImageSearch(job.originalPrompt)]));
+        for (const image of batch) {
+          const prompt = prompts.get(String(image.generationId)) ?? "";
+          if (normalizeImageSearch(image.title).includes(searchText) || prompt.includes(searchText)) images.push(image);
+          if (images.length > limit) break;
+        }
+        if (batch.length < batchSize) break;
+        const last = batch[batch.length - 1];
+        after = { $or: [
+          { createdAt: { $lt: last.createdAt } },
+          { createdAt: last.createdAt, _id: { $lt: last._id } },
+        ] };
+      }
+    }
     const page = images.slice(0, limit);
     const jobs = await GenerationModel.find({
       _id: { $in: page.map((image) => image.generationId) },
@@ -339,7 +390,10 @@ export function createProductRouter(
   });
   router.patch("/images/:id", async (request, response) => {
     const input = parseInput(
-      z.object({ title: z.string().trim().min(1).max(120) }).strict(),
+      z.object({
+        title: z.string().trim().min(1).max(120).optional(),
+        isFavorite: z.boolean().optional(),
+      }).strict().refine(value => value.title !== undefined || value.isFavorite !== undefined),
       request.body,
     );
     const image = await ImageModel.findOneAndUpdate(

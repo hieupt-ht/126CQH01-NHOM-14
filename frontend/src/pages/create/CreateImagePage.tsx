@@ -6,6 +6,9 @@ import PromptEditor from "../../components/create/PromptEditor";
 import ThreadSidebar from "../../components/create/ThreadSidebar";
 import ThreadTimeline from "../../components/create/ThreadTimeline";
 import MotionComposer, { type MotionSource } from "../../components/create/MotionComposer";
+import PrivateImage from "../../components/library/PrivateImage";
+import ReferenceArtwork from "../../components/dashboard/ReferenceArtwork";
+import { demoArtworks } from "../dashboard/dashboardData";
 import type { VideoSummary } from "../../services/videos";
 import { validatePrompt } from "../../domain/prompt";
 import "./CreateImagePage.css";
@@ -15,15 +18,16 @@ import { api, ApiError, type UserProfile } from "../../services/api";
 import { MAX_REFERENCE_IMAGES, referenceImageSha256, submitGeneration, validateReferenceImage } from "../../services/generationSubmission";
 import { UI_PREVIEW } from "../../services/uiPreview";
 import { useResource } from "../../services/resources";
-import type { GenerationRecord, StatsRecord, UsageRecord } from "../../services/resources";
+import type { GenerationRecord, ImageRecord, Page, UsageRecord } from "../../services/resources";
 import { forkThread, hideThread, renameThread } from "../../services/threads";
 import { useThreadList } from "../../hooks/useThreadList";
-import { usePersistentFlag } from "../../hooks/usePersistentFlag";
+import { usePersistentFlag, usePersistentSet } from "../../hooks/usePersistentFlag";
 import { isUnfinished, useThreadTimeline } from "../../hooks/useThreadTimeline";
 
 /** With a continuation image the server takes it as the first reference, leaving three slots. */
 const MAX_ATTACHMENTS_WHEN_CONTINUING = MAX_REFERENCE_IMAGES - 1;
 const DEFAULT_API_MESSAGE = "Không thể xử lý yêu cầu.";
+
 const submitErrorFallback: Record<string, string> = {
   THREAD_BUSY: "Lần tạo trước trong cuộc này chưa xong. Hãy chờ xong rồi gửi tiếp.",
   TOO_MANY_ACTIVE_GENERATIONS: "Bạn đang có 3 lần tạo chưa xong. Hãy chờ một lần xong rồi gửi lại.",
@@ -39,48 +43,18 @@ function submitErrorMessage(reason: unknown) {
   return reason instanceof Error ? reason.message : "Không gửi được yêu cầu.";
 }
 
-function UsageCard({ usage, error, loading, idPrefix }: { usage: UsageRecord | null; error: string; loading: boolean; idPrefix: string }) {
-  const available = !UI_PREVIEW && !loading && !error && usage !== null;
-  const reset = available && Number.isFinite(Date.parse(usage.resetAt))
-    ? new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(usage.resetAt)) : null;
-  return (
-    <section className="chat-side-card" aria-labelledby={`${idPrefix}-usage-title`}>
-      <h2 id={`${idPrefix}-usage-title`}><Icon name="sparkles" size={15} />Lượt tạo hôm nay</h2>
-      <dl className="usage-card__metrics">
-        <div><dt>Đã nhận</dt><dd>{available ? `${usage.acceptedToday} / ${usage.grantedToday}` : loading ? "Đang tải…" : "Không khả dụng"}</dd></div>
-        <div><dt>Còn có thể dùng</dt><dd>{available ? usage.remainingToday : "—"}</dd></div>
-      </dl>
-      {available && usage.grantedToday > 0 && <progress className="usage-card__progress" max={usage.grantedToday} value={Math.min(usage.acceptedToday, usage.grantedToday)} aria-label="Tỷ lệ lượt đã nhận trong hạn mức cá nhân" />}
-      <p className="create-side-note">{reset ? `Đặt lại ${reset} (giờ Việt Nam).` : "Chưa có thời điểm đặt lại."} Lượt đã nhận khác số ảnh thành công.</p>
-      {error && <p className="create-side-note" role="alert">{error}</p>}
-      {available && !usage.configured && <p className="create-side-note">Dịch vụ tạo ảnh chưa được bật.</p>}
-      {available && usage.remainingToday === 0 && <p className="create-side-note" role="status">Hiện không còn lượt khả dụng.</p>}
-    </section>
-  );
-}
-
-function StorageCard({ stats, loading, error, idPrefix }: { stats: StatsRecord | null; loading: boolean; error: string; idPrefix: string }) {
-  const available = !UI_PREVIEW && !loading && !error && stats !== null;
-  const bytes = available ? stats.totals.bytes : 0;
-  const size = bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  return (
-    <section className="chat-side-card" aria-labelledby={`${idPrefix}-storage-title`}>
-      <h2 id={`${idPrefix}-storage-title`}><Icon name="image" size={15} />Ảnh đang lưu</h2>
-      <dl className="usage-card__metrics">
-        <div><dt>Số ảnh</dt><dd>{available ? stats.totals.savedImages : "—"}</dd></div>
-        <div><dt>Dung lượng</dt><dd>{available ? size : loading ? "Đang tải…" : "Không khả dụng"}</dd></div>
-      </dl>
-      {error && <p className="create-side-note" role="alert">{error}</p>}
-      <p className="create-side-note">Dung lượng ảnh trong thư viện, không phải quota lưu trữ. <a className="create-side-link" href="/app/library">Xem thư viện</a></p>
-    </section>
-  );
-}
-
 export default function CreateImagePage({ threadId: initialThreadId }: { threadId: string | null }) {
+  const promptExamples = demoArtworks.filter(({ id }) => ["mountains", "cat", "city"].includes(id));
   const profile = useResource<{ user: UserProfile }>("/auth/me");
   const [threadId, setThreadId] = useState(initialThreadId);
-  const threads = useThreadList();
+  const [pinned, setPinned] = usePersistentSet("flux.threads.pinned");
+  const threads = useThreadList(pinned);
   const timeline = useThreadTimeline(threadId);
+  const latestSaved = timeline.entries.filter((entry) => entry.status === "succeeded" && entry.imageId).at(-1);
+  const recent = useResource<Page<ImageRecord>>(
+    UI_PREVIEW ? null : "/images?limit=8",
+    latestSaved?.completedAt ? Date.parse(latestSaved.completedAt) || 0 : 0,
+  );
   const [prompt, setPrompt] = useState(() => new URLSearchParams(window.location.search).get("prompt") ?? "");
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("auto");
   const [style, setStyle] = useState<ImageStyle>("none");
@@ -89,11 +63,24 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
   const [referenceImage, setReferenceImage] = useState<File[]>([]);
   const [posting, setPosting] = useState(false);
   const [forkingId, setForkingId] = useState<string | null>(null);
+  const [scrollToLatest, setScrollToLatest] = useState(0);
   const [motionSource, setMotionSource] = useState<MotionSource | null>(null);
   const [threadsHidden, setThreadsHidden] = usePersistentFlag("flux.threads.hidden", false);
   const [usageRefreshKey, setUsageRefreshKey] = useState(0);
   const usage = useResource<UsageRecord>("/usage/me", usageRefreshKey);
-  const stats = useResource<StatsRecord>("/stats/me", usageRefreshKey);
+  const quota = usage.error ? null : usage.data;
+  const quotaExhausted = !UI_PREVIEW && quota?.remainingToday === 0;
+  const resetAt = quota?.resetAt ?? "";
+  useEffect(() => {
+    if (!quotaExhausted) return;
+    const delay = Date.parse(resetAt) - Date.now();
+    if (!Number.isFinite(delay) || delay <= 0) return;
+    const timer = window.setTimeout(usage.reload, delay + 500);
+    return () => window.clearTimeout(timer);
+  }, [quotaExhausted, resetAt, usage.reload]);
+  const resetLabel = Number.isFinite(Date.parse(resetAt)) ? new Intl.DateTimeFormat("vi-VN", {
+    hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh",
+  }).format(new Date(resetAt)) : "";
   const promptInput = useRef<HTMLTextAreaElement>(null);
   const pending = useRef<PendingGeneration | null>(null);
   const drawer = useRef<HTMLDialogElement>(null);
@@ -198,7 +185,7 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
   };
 
   const generate = async () => {
-    if (posting || threadBusy || blocked || !profile.data) return;
+    if (posting || threadBusy || blocked || !profile.data || (quotaExhausted && !pending.current)) return;
     const error = validatePrompt(prompt);
     if (error && !pending.current) {
       setPromptError(error);
@@ -237,10 +224,12 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
       } else {
         window.history.replaceState(null, "", url.pathname + url.search);
         timeline.append(job);
+        setScrollToLatest(value => value + 1);
       }
       threads.refresh();
       setUsageRefreshKey((value) => value + 1);
     } catch (reason) {
+      if (reason instanceof ApiError && reason.code === "DAILY_LIMIT_REACHED") usage.reload();
       if (reason instanceof ApiError && reason.code === "THREAD_BUSY" && threadId) {
         // A job is running in this thread (possibly this very request): show it and lock the composer.
         timeline.reload();
@@ -279,46 +268,79 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
     if (threadId === null) requestAnimationFrame(() => promptInput.current?.focus());
     else window.location.assign("/app/create");
   };
-  const rename = async (id: string, title: string) => {
-    threads.upsert(await renameThread(id, title));
-  };
   const hide = async (id: string) => {
     await hideThread(id);
+    setPinned(id, false);
     threads.remove(id);
     if (id === threadId) window.location.assign("/app/create");
   };
 
   const sidebarProps = {
-    threads: threads.threads, activeId: threadId, onNew: startNew, onRename: rename, onHide: hide,
+    threads: threads.threads, activeId: threadId, onNew: startNew, pinned, onPin: setPinned, onHide: hide,
+    ownerProfile: profile.data?.user,
+    onRename: async (id: string, title: string) => threads.upsert(await renameThread(id, title)),
     loadMore: threads.loadMore, hasMore: threads.hasMore, loading: threads.loading, error: threads.error,
   };
   // Rendered once per sidebar instance (desktop column, mobile drawer), so ids carry the prefix.
-  const sidebarFooter = (idPrefix: string) => <>
-    <UsageCard usage={usage.data} error={usage.error} loading={usage.loading} idPrefix={idPrefix} />
-    <StorageCard stats={stats.data} loading={stats.loading} error={stats.error} idPrefix={idPrefix} />
-  </>;
-  const title = threads.threads.find((thread) => thread.id === threadId)?.title ?? timeline.thread?.title ?? "Cuộc mới";
+  const selectedThread = threads.threads.find((thread) => thread.id === threadId) ?? timeline.thread;
+  const title = selectedThread?.title ?? "Cuộc mới";
   const lockReason = posting ? "Đang gửi yêu cầu…"
     : threadBusy ? "Lần tạo trong cuộc này chưa xong. Bạn có thể gửi tiếp khi ảnh đã xong, hoặc tạo ở cuộc khác."
       : "";
+  const hasCustomPrompt = Boolean(prompt.trim()) && !promptExamples.some((example) => example.prompt === prompt);
+
+  const composer = (
+    <div className="chat-create__composer">
+      {timeline.error && timeline.thread && <p className="create-message create-message--error" role="alert"><Icon name="info" size={14} />{timeline.error}</p>}
+      {timeline.pollError && <p className="create-message create-message--error" role="status"><Icon name="info" size={14} />{timeline.pollError}</p>}
+      {notice && <p className="create-message" role="status"><Icon name="info" size={14} />{notice}</p>}
+      {lockReason ? (
+        <p className="chat-create__hint" role="status"><Icon name="history" size={14} />{lockReason}</p>
+      ) : null}
+      {motionSource ? (
+        <MotionComposer source={motionSource} onExit={() => setMotionSource(null)} onCreated={addVideo} />
+      ) : (
+        <PromptEditor
+          continuation={continues}
+          aspectRatio={aspectRatio} onAspectRatio={setAspectRatio}
+          state={posting ? "submitting" : threadBusy ? "processing" : "idle"}
+          onGenerate={() => { void generate(); }}
+          disabled={posting || threadBusy || blocked || !profile.data || (quotaExhausted && !pending.current)}
+          submitHint={quotaExhausted && !pending.current ? "Hết lượt tạo ảnh." + (resetLabel ? " Đặt lại lúc " + resetLabel + " (giờ Việt Nam)." : "") : undefined}
+          style={style} onStyle={setStyle}
+          prompt={prompt}
+          onPrompt={(value) => { setPrompt(value); setPromptError(""); }}
+          inputRef={promptInput}
+          error={promptError}
+          locked={posting || threadBusy || blocked || Boolean(pending.current)}
+          referenceImage={referenceImage}
+          onAttachImage={(files) => { void attachImage(files); }}
+          onRemoveImage={(index) => setReferenceImage(current => current.filter((_, itemIndex) => itemIndex !== index))}
+          canAttachImage={canAttachImage}
+          referenceRecovery={referenceRecovery}
+          maxImages={maxImages}
+        />
+      )}
+    </div>
+  );
 
   return (
     <DashboardLayout search="" onSearch={() => undefined} favoritesOnly={false} onFavorites={() => undefined}
-      onCompose={() => promptInput.current?.focus()} activeItem="create" showSearch={false}>
-      <div className={`chat-create ${threadsHidden ? "chat-create--threads-hidden" : ""}`}>
+      activeItem="create" showSearch={false}>
+      <div className={`chat-create ${threadsHidden ? "chat-create--threads-hidden" : ""}${UI_PREVIEW ? "" : " chat-create--with-recent"}`}>
         <aside id="chat-create-threads" className="chat-create__sidebar">
-          <ThreadSidebar {...sidebarProps} idPrefix="thread-side" footer={sidebarFooter("thread-side")} />
+          <ThreadSidebar {...sidebarProps} idPrefix="thread-side" />
         </aside>
         <dialog ref={drawer} className="chat-create__drawer" aria-label="Danh sách cuộc tạo ảnh"
           onClick={(event) => { if (event.target === event.currentTarget) drawer.current?.close(); }}
           onClose={() => drawerButton.current?.focus()}>
           <div className="chat-create__drawer-head">
-            <strong>Các cuộc tạo ảnh</strong>
+            <strong>Cuộc trò chuyện</strong>
             <button type="button" className="studio-icon-button" aria-label="Đóng danh sách cuộc" onClick={() => drawer.current?.close()}>
               <Icon name="close" size={18} />
             </button>
           </div>
-          <ThreadSidebar {...sidebarProps} idPrefix="thread-drawer" footer={sidebarFooter("thread-drawer")} />
+          <ThreadSidebar {...sidebarProps} idPrefix="thread-drawer" />
         </dialog>
         <section className="chat-create__main" aria-labelledby="create-page-title">
           <header className="chat-create__header">
@@ -333,6 +355,14 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
               <Icon name="sidebar" size={18} />
             </button>
             <h1 id="create-page-title" title={title}>{title}</h1>
+            {!UI_PREVIEW && <div className="chat-create__quota" role="status"
+              data-level={quotaExhausted ? "empty" : quota && quota.remainingToday <= 3 ? "low" : undefined}
+              title={resetLabel ? "Đặt lại lúc " + resetLabel + " (giờ Việt Nam)" : undefined}>
+              <Icon name="bolt" size={16} />
+              {quota ? <><span>{quotaExhausted ? "Hết lượt hôm nay" : "Còn " + quota.remainingToday + " lượt"}</span>
+                <small>{quota.acceptedToday}/{quota.grantedToday} {"đã nhận"}</small></>
+                : <span>{usage.error ? "Chưa tải được lượt" : "Đang tải lượt…"}</span>}
+            </div>}
             {UI_PREVIEW && <span className="create-demo-label"><Icon name="info" size={13} />Xem thử giao diện</span>}
           </header>
           {timeline.notFound ? (
@@ -349,53 +379,70 @@ export default function CreateImagePage({ threadId: initialThreadId }: { threadI
               <Icon name="info" size={20} /><h2>Không tải được cuộc</h2><p>{timeline.error}</p>
               <button type="button" className="studio-button studio-button--subtle" onClick={timeline.reload}>Thử lại</button>
             </div>
+          ) : threadId === null ? (
+            <div className="chat-start">
+              <div className="chat-start__editor">
+                <h2>Tạo ảnh từ mô tả</h2>
+                {legacyJobError && <p role="alert">{legacyJobError} <a className="create-side-link" href="/app/history">Mở lịch sử</a></p>}
+                {composer}
+              </div>
+              <section className="chat-start__samples" aria-labelledby="chat-samples-title">
+                <h2 id="chat-samples-title">Prompt mẫu</h2>
+                <p>{hasCustomPrompt ? "Xóa mô tả hiện tại để dùng mẫu." : "Ảnh minh họa"}</p>
+                <div className="chat-start__sample-list">
+                  {promptExamples.map((example) => (
+                    <button key={example.id} type="button" className="chat-start__sample"
+                      disabled={Boolean(hasCustomPrompt || posting || pending.current || blocked || motionSource)}
+                      onClick={() => {
+                        setPrompt(example.prompt);
+                        setPromptError("");
+                        promptInput.current?.focus();
+                      }}>
+                      <div className="chat-start__sample-art" aria-hidden="true">
+                        <ReferenceArtwork region={example.region} label="" />
+                      </div>
+                      <span><strong>{example.title}</strong><small>{example.category}</small></span>
+                      <Icon name="arrow" size={16} />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            </div>
           ) : (
             <ThreadTimeline key={threadId ?? "new"} entries={timeline.entries} thread={timeline.thread}
               hasOlder={timeline.hasOlder} loadOlder={timeline.loadOlder} onFork={(id) => { void fork(id); }}
-              forkingId={forkingId} onMotion={(imageId, sourcePrompt) => setMotionSource({ imageId, prompt: sourcePrompt })} seedImage={timeline.seedImage} seedDeleted={timeline.seedDeleted}
+              forkingId={forkingId} composer={composer} scrollToLatest={scrollToLatest}
+              onMotion={(imageId, sourcePrompt) => {
+                setMotionSource({ imageId, prompt: sourcePrompt });
+                setScrollToLatest(value => value + 1);
+              }} seedImage={timeline.seedImage} seedDeleted={timeline.seedDeleted}
               empty={
-                <div className="chat-state">
-                  <Icon name="wand" size={20} />
-                  <h2>Bắt đầu một cuộc mới</h2>
-                  <p>Mô tả hình ảnh bạn muốn tạo. Mỗi lần gửi sau trong cuộc sẽ sửa tiếp từ ảnh gần nhất.</p>
-                  {legacyJobError && <p role="alert">{legacyJobError} <a className="create-side-link" href="/app/history">Mở lịch sử</a></p>}
-                  {UI_PREVIEW && <p className="create-demo-label">Xem thử giao diện: không có dữ liệu thật, không gọi dịch vụ tạo ảnh.</p>}
-                </div>
+                <div className="chat-state"><p>Nhập mô tả để tạo ảnh đầu tiên trong cuộc này.</p></div>
               } />
           )}
-          <div className="chat-create__composer">
-            {timeline.error && timeline.thread && <p className="create-message create-message--error" role="alert"><Icon name="info" size={14} />{timeline.error}</p>}
-            {timeline.pollError && <p className="create-message create-message--error" role="status"><Icon name="info" size={14} />{timeline.pollError}</p>}
-            {notice && <p className="create-message" role="status"><Icon name="info" size={14} />{notice}</p>}
-            {lockReason ? (
-              <p className="chat-create__hint" role="status"><Icon name="history" size={14} />{lockReason}</p>
-            ) : continues && !motionSource && (
-              <p className="chat-create__hint"><Icon name="wand" size={14} />Lần tạo tiếp theo sẽ sửa từ ảnh gần nhất.</p>
-            )}
-            {motionSource ? (
-              <MotionComposer source={motionSource} onExit={() => setMotionSource(null)} onCreated={addVideo} />
-            ) : (
-            <PromptEditor
-              aspectRatio={aspectRatio} onAspectRatio={setAspectRatio}
-              state={posting ? "submitting" : threadBusy ? "processing" : "idle"}
-              onGenerate={() => { void generate(); }}
-              disabled={posting || threadBusy || blocked || !profile.data}
-              style={style} onStyle={setStyle}
-              prompt={prompt}
-              onPrompt={(value) => { setPrompt(value); setPromptError(""); }}
-              inputRef={promptInput}
-              error={promptError}
-              locked={posting || threadBusy || blocked || Boolean(pending.current)}
-              referenceImage={referenceImage}
-              onAttachImage={(files) => { void attachImage(files); }}
-              onRemoveImage={(index) => setReferenceImage(current => current.filter((_, itemIndex) => itemIndex !== index))}
-              canAttachImage={canAttachImage}
-              referenceRecovery={referenceRecovery}
-              maxImages={maxImages}
-            />
-            )}
-          </div>
         </section>
+        {!UI_PREVIEW && (
+          <aside className="chat-recent" aria-labelledby="chat-recent-title">
+            <h2 id="chat-recent-title">Ảnh gần đây</h2>
+            {recent.error ? (
+              <div className="chat-recent__status" role="status">
+                <p>Không tải được ảnh.</p>
+                <button type="button" className="studio-button studio-button--subtle" onClick={recent.reload}>Thử lại</button>
+              </div>
+            ) : recent.data?.items.length ? (
+              <ul className="chat-recent__list">
+                {recent.data.items.map((image) => (
+                  <li key={image.id}>
+                    <PrivateImage className="chat-recent__thumb" src={image.contentUrl} title={image.title || "Ảnh đã tạo"}
+                      href={"/app/images/" + encodeURIComponent(image.id)} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="chat-recent__status" role="status">{recent.loading ? "Đang tải ảnh…" : "Chưa có ảnh đã lưu."}</p>
+            )}
+          </aside>
+        )}
       </div>
     </DashboardLayout>
   );

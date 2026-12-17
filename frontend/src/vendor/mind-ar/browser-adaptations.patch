@@ -1,0 +1,27 @@
+--- a/controller-mGt1s8dJ.js
++++ b/controller-mGt1s8dJ.js
+@@ -4213 +4213 @@
+-  importFetch: () => require("node-fetch")
++  importFetch: () => globalThis.fetch.bind(globalThis)
+@@ -4218 +4218 @@
+-    this.util = require("util"), this.textEncoder = new this.util.TextEncoder();
++    this.textEncoder = new TextEncoder();
+@@ -27774,2 +27774 @@
+-    const { StringDecoder: e } = require("string_decoder");
+-    t = n instanceof e;
++    t = n instanceof TextDecoder;
+@@ -54992 +54991 @@
+-    return new Promise(async (s, o) => {
++    return (async () => {
+@@ -55025,2 +55024,2 @@
+-      s(this.data);
+-    });
++      return this.data;
++    })();
+@@ -55117,2 +55116,4 @@
+-        a.data.type === "progress" ? t(s + a.data.percent * s / 100) : a.data.type === "compileDone" && o(a.data.list);
+-      }, i.postMessage({ type: "compile", targetImages: e });
++        a.data.type === "progress" ? t(s + a.data.percent * s / 100) : a.data.type === "compileDone" && (i.terminate(), o(a.data.list));
++      };
++      i.onerror = (error) => { i.terminate(); r(error); };
++      i.postMessage({ type: "compile", targetImages: e });

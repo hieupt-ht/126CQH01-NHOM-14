@@ -2,15 +2,18 @@ import { useRef, type MouseEvent } from "react";
 import Icon from "../ui/Icon";
 import type { ImageRecord } from "../../services/resources";
 import { imageDetailHref } from "../../services/listNavigation";
+import ImageFavoriteButton from "./ImageFavoriteButton";
 import PrivateImage from "./PrivateImage";
 import type { ImageAction } from "./ImageActionDialog";
 
-export default function ImageCard({ image, onAction, checked, onToggle, disabled = false }: {
+export default function ImageCard({ image, onAction, checked, onToggle, onFavoriteChange, onFavoriteError, disabled = false }: {
   image: ImageRecord;
   onAction: (action: ImageAction, image: ImageRecord) => void;
   checked: boolean;
   onToggle: (id: string) => void;
   disabled?: boolean;
+  onFavoriteChange?: () => void;
+  onFavoriteError?: (message: string) => void;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
   const openDetail = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -18,6 +21,7 @@ export default function ImageCard({ image, onAction, checked, onToggle, disabled
   };
   return <article className={`library-image-card ${checked ? "library-image-card--selected" : ""}`}>
     <div className="library-image-card__visual">
+      {onFavoriteChange && onFavoriteError && <ImageFavoriteButton image={image} iconOnly onChange={onFavoriteChange} onError={onFavoriteError} />}
       <label className="library-image-card__select" title={`Chọn ảnh ${image.title}`}>
         <input type="checkbox" checked={checked} disabled={disabled} onChange={() => onToggle(image.id)} aria-label={`Chọn ảnh ${image.title}`} />
       </label>

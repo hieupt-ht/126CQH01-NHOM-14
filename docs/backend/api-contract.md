@@ -77,7 +77,7 @@ Không trả stack trace, hash mật khẩu, provider secret, storage credential
 | Method / endpoint | Auth | Request | Thành công | Lỗi chính | Consumer |
 |---|---|---|---|---|---|
 | `POST /auth/register` | Public + Origin check + rate limit | `{ "displayName": "Linh", "email": "linh@example.test", "password": "..." }` | `201` `{ user: { id, displayName, email, createdAt } }`; không tự đăng nhập | `400 VALIDATION_ERROR`, `409 EMAIL_IN_USE`, `429 RATE_LIMITED` | RegisterPage |
-| `POST /auth/login` | Public + Origin check + rate limit | `{ "email": "linh@example.test", "password": "..." }` | `200` `{ user: { id, displayName, email } }` + session cookie | `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS`, `429 RATE_LIMITED` | LoginPage |
+| `POST /auth/login` | Public + Origin check + rate limit | `{ "email": "linh@example.test", "password": "..." }` | `200` `{ user: { id, displayName, email }, csrfToken, welcome }` + session cookie | `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS`, `429 RATE_LIMITED` | LoginPage |
 | `POST /auth/logout` | Session | Không body | `204`; revoke session và expire cookie | `401 UNAUTHENTICATED` | App shell / logout |
 | `GET /auth/me` | Session | — | `200` `{ user: { id, displayName, email, createdAt } }` | `401 UNAUTHENTICATED` | Layout, Settings |
 
@@ -102,14 +102,14 @@ Acceptance must atomically coordinate idempotency resolution, daily quota reserv
 
 | Method / endpoint | Auth | Request | Response | Lỗi chính | Consumer |
 |---|---|---|---|---|---|
-| `GET /images` | Session + owner scope | `?cursor=&limit=` | `200` `{ items: [{ id, title, thumbnailUrl, createdAt, width, height, format }], nextCursor }`; chỉ ảnh đã lưu, chưa xóa | `400 INVALID_CURSOR`, `401` | LibraryPage |
+| `GET /images` | Session + owner scope | `?cursor=&limit=&favorite=true&search=` | `200` `{ items: [{ id, title, thumbnailUrl, createdAt, width, height, format }], nextCursor }`; chỉ ảnh đã lưu, chưa xóa | `400 INVALID_CURSOR`, `401` | LibraryPage |
 | `GET /images/:id` | Session + owner | — | `200` `{ image: { id, title, prompt, createdAt, storage metadata, generation: { id, model, status } } }` | `401`, `404` | ImageDetailPage |
 | `GET /images/:id/content` | Session + owner | — | `200` private inline image stream; validated MIME and `nosniff` | `401`, `404`, `409 FILE_NOT_READY`, `503 STORAGE_UNAVAILABLE` | Library/detail image rendering |
-| `PATCH /images/:id` | Session + owner | `{ "title": "Tên mới" }` | `200` `{ image: ... }` | `400 VALIDATION_ERROR`, `401`, `404` | Detail / Library rename |
+| `PATCH /images/:id` | Session + owner + CSRF | `{ "title": "Tên mới" }`, `{ "isFavorite": true }` hoặc cả hai | `200` `{ image: ... }` | `400 VALIDATION_ERROR`, `401`, `404` | Detail / Library rename |
 | `DELETE /images/:id` | Session + owner | — | `202` `{ deletion: { status: "pending" } }`; ảnh bị ẩn khỏi library ngay, xóa vật lý có thể còn pending | `401`, `404` | Detail / Library delete |
 | `GET /images/:id/download` | Session + owner | — | `200` file stream với MIME, `Content-Disposition: attachment`, `Content-Length` chính xác | `401`, `404`, `409 FILE_NOT_READY`, `503 STORAGE_UNAVAILABLE` | Detail / Library |
 
-`PATCH isFavorite` bị hoãn P1, dù dùng chung resource endpoint. Private image bytes and downloads are streamed from API only after ownership check; no public static directory, public URL, signed URL, storage credential, or client-selected path. `GET /images/:id/content` formalizes private inline delivery required by Library and Detail. A hard delete only follows successful or reconciled file cleanup; history remains.
+GET /images hỗ trợ `search` (tối đa 120 ký tự, tìm trong tên hoặc mô tả gốc của ảnh đã lưu, bỏ dấu và không phân biệt hoa thường). Thư viện lọc ảnh yêu thích qua `favorite=true` trước khi phân trang. DTO thư viện và chi tiết trả `isFavorite`. PATCH cần ít nhất một trường hợp lệ; `isFavorite: false` bỏ yêu thích. Private image bytes and downloads are streamed from API only after ownership check; no public static directory, public URL, signed URL, storage credential, or client-selected path. `GET /images/:id/content` formalizes private inline delivery required by Library and Detail. A hard delete only follows successful or reconciled file cleanup; history remains.
 
 ### Gemini provider and Cloudinary storage boundary
 
@@ -125,7 +125,7 @@ Acceptance must atomically coordinate idempotency resolution, daily quota reserv
 |---|---|---|
 | `PATCH /users/me` | Request `{ "displayName": "Tên mới" }`; response `200 { user: ... }`; whitelist field, không cho sửa email/password qua endpoint này | AccountSettingsPage |
 | `PATCH /images/:id` favorite | `{ "isFavorite": true }` hoặc gộp với title theo whitelist; response ảnh đã cập nhật | Library / Detail |
-| `GET /images` query | `search`, `favorite`, `from`, `to`, cursor; giới hạn độ dài, escape literal search và whitelist date | Library |
+| `GET /images` query | search, favorite=true, cursor, limit | Library |
 | `GET /stats/me` | `200 { totals: { savedImages, acceptedToday }, jobsByDay: [...], jobsByStatus: [...], averageDurationMs }`; aggregation scope theo user | DashboardPage |
 
 P1 không được chặn P0; dashboard/settings preview hiện tại không phải dữ liệu thật. Không thiết kế endpoint riêng cho `user_settings` đến khi có preference đã duyệt.
@@ -154,3 +154,11 @@ Các error code theo contract hiện có cần giữ nhất quán: `INVALID_PROM
 - **CONFIRMED (01/11/2026):** `/api/v1`; HS256 JWT in HttpOnly cookie with MongoDB session revocation; FLUX/Cloudflare; Cloudinary authenticated storage; private API delivery; five collections; one prompt → one image and all PRD lifecycle/idempotency/quota/ownership/history invariants.
 - **PROPOSAL:** exact-origin CORS, origin checks plus synchronizer CSRF token; production JWT signing-key rotation and key identifiers; `IMAGE_STORAGE_DIR` local default; `GET /images/:id/content`; default cursor limit 20/max 50.
 - **OPEN QUESTION:** exact cookie/CORS/CSRF deployment details and JWT signing-key rotation; quota values, prompt/title constraints, file size/dimension ceiling; persistent production storage/backup and retention/purge policy.
+
+## Ảnh đối chiếu cho mô hình 3D
+
+`GET /images/:id/model/input-preview` yêu cầu phiên đăng nhập và chủ sở hữu ảnh.
+Trả WebP riêng tư của ảnh đã qua bước tiền xử lý TRELLIS, dùng để đối chiếu
+với ảnh gốc và GLB. Trả `404` khi ảnh không thuộc tài khoản, đã xóa, hoặc
+lần dựng chưa có ảnh xem trước. Đường dẫn chia sẻ AR chỉ phục vụ GLB.
+Việc mở ảnh xem trước đọc file đã lưu và không gọi GPU.

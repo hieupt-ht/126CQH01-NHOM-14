@@ -301,8 +301,8 @@ và [baseline08](../technical-baseline/08-IMPLEMENTATION-STATUS.md), phần dư�
   truyền cursor rỗng/sai encoding/sai cấu trúc trả400 `INVALID_CURSOR`.
 - Image list DTO giữ các trường baseline08, bổ sung `model` từ generation cùng owner
   để card hiển thị model thật; chuỗi rỗng nếu tham chiếu không còn hợp lệ. Không copy model vào schema ảnh.
-- Detail trả DTO ảnh cùng `prompt`/`model`; PATCH chỉ nhận `{title}` trim1–120, trả200 DTO ảnh.
-  Không hỗ trợ favorite ở P0.
+- Detail trả DTO ảnh cùng `prompt`/`model`. PATCH trả 200 kèm DTO ảnh; `title` được trim và có độ dài 1–120 ký tự.
+  Ô tìm kiếm Tổng quan dùng `GET /images?search=&limit=5` để tìm ảnh đã lưu của chủ phiên theo tên hoặc mô tả gốc. Lọc trước khi phân trang. Thư viện lọc `favorite=true` trước phân trang. PATCH nhận `title`, `isFavorite` hoặc cả hai.
 - DELETE trả204 sau soft-delete, `storageDeletionStatus=pending`; không khẳng định cloud đã xóa,
   không hoàn quota, giữ generation. History list/detail có `imageDeleted`.
 - `/images/:id/content` và `/download` đã CONFIRMED; stream sau auth/owner check,
@@ -325,7 +325,7 @@ The existing endpoints retain Issue #1/PRD semantics under the confirmed `/api/v
 | Method | Endpoint | Scope |
 |---|---|---|
 | POST | `/api/v1/auth/register` | P0 |
-| POST | `/api/v1/auth/login` | P0 |
+| POST | `/api/v1/auth/login` | P0. Trả `welcome: true` đúng một lần cho tài khoản mới để mở Khám phá FLUX Studio tại Tổng quan. |
 | POST | `/api/v1/auth/logout` | P0 |
 | GET | `/api/v1/auth/me` | P0 |
 | GET | `/api/v1/auth/csrf` | P0 cookie-CSRF bootstrap |
@@ -333,7 +333,7 @@ The existing endpoints retain Issue #1/PRD semantics under the confirmed `/api/v
 | GET | `/api/v1/generations/:id` | P0 |
 | GET | `/api/v1/generations` | P0 history |
 | GET | `/api/v1/images` | P0 library |
-| GET/PATCH/DELETE | `/api/v1/images/:id` | P0 image management; favorite is P1 |
+| GET/PATCH/DELETE | `/api/v1/images/:id` | Image management and favorites |
 | GET | `/api/v1/images/:id/content` | P0 **PROPOSAL** private inline image content |
 | GET | `/api/v1/images/:id/download` | P0 |
 | GET | `/api/v1/usage/me` | P0 usage |

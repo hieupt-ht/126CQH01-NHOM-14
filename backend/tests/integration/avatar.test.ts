@@ -72,6 +72,16 @@ test("private avatar: validation, ownership, replacement and storage/DB failures
     assert.equal(objects.size, 2); assert.equal((await UserModel.findById(a.id))!.avatarPendingDeletion.length, 1);
     failDelete = false; assert.equal((await upload()).status, 200);
     assert.equal(objects.size, 1); assert.equal((await UserModel.findById(a.id))!.avatarPendingDeletion.length, 0);
+    const remove = (csrf = a.csrf) => fetch(base + "/users/me/avatar", {
+      method: "DELETE", headers: { Origin: origin, Cookie: a.cookie, "X-CSRF-Token": csrf },
+    });
+    assert.equal((await remove("bad-csrf")).status, 403);
+    const removed = await remove();
+    assert.equal(removed.status, 200);
+    assert.equal((await removed.json()).data.user.avatarUrl, null);
+    assert.equal((await get("/users/me/avatar")).status, 404);
+    assert.equal(objects.size, 0);
+    assert.equal((await remove()).status, 200);
     const serviceOwner = await UserModel.create({ displayName: "Race test", email: "avatar-race@example.test", passwordHash: "not-a-real-hash" });
     racingOwnerId = String(serviceOwner._id);
     const concurrent = await Promise.allSettled([avatars.replace(serviceOwner._id, png, "image/png"), avatars.replace(serviceOwner._id, png, "image/png")]);

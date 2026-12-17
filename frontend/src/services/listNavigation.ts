@@ -12,7 +12,8 @@ export function useListNavigation() {
     return () => window.removeEventListener("popstate", pop);
   }, []);
   function move(next: string, back = false) {
-    const nextParams = new URLSearchParams();
+    const nextParams = new URLSearchParams(window.location.search);
+    for (const key of ["cursor", "before", "scroll", "notice", "count"]) nextParams.delete(key);
     if (next) nextParams.set("cursor", next);
     for (const item of back ? previous.slice(0, -1) : [...previous, cursor])
       nextParams.append("before", item);

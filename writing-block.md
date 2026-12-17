@@ -3,8 +3,9 @@
 **Rule ID:** `FLUX-UI-001`  
 **Priority:** CRITICAL — MANDATORY  
 **Scope:** Entire Frontend Application  
-**Theme:** Midnight Aurora  
-**Design Style:** Dark Cinematic · Cold Neon · Futuristic · Modern Gen Z
+**Theme:** Graphite Dark · Warm Light
+
+**Design Style:** Neutral surfaces · Orange accents · Artwork-focused
 
 ---
 
@@ -23,7 +24,7 @@ Your responsibility is to create a complete, consistent, professional, visually 
 
 **ABSOLUTE REQUIREMENT:**
 
-Every UI component, page, layout, animation, interactive element, and generated frontend feature MUST strictly follow the predefined **Midnight Aurora CSS Root Color Design System**.
+Every UI component, page, layout, animation, interactive element, and generated frontend feature MUST strictly follow the predefined **FLUX Studio design tokens**.
 
 The design system is the **SINGLE SOURCE OF TRUTH** for all visual styling decisions.
 
@@ -31,107 +32,19 @@ No AI Coding Model is allowed to arbitrarily redefine, replace, modify, or intro
 
 ## 2. DESIGN SYSTEM — SINGLE SOURCE OF TRUTH
 
-The following CSS Root is the official and immutable visual design system.
+The approved palette is implemented in [tokens.css](frontend/src/styles/tokens.css). Use the tokens defined there as the source of numeric values. For dark mode, the graphite overrides currently apply to the workspace shell, AR page, and authentication panel. The root tokens also support existing artwork and standalone views.
 
-```css
-:root {
-  /* BACKGROUND */
-  --bg-primary: #080D18;
-  --bg-secondary: #0F172A;
-  --bg-tertiary: #111827;
-  --bg-elevated: #1B2940;
-  --bg-sidebar: #080F1F;
-  --bg-navbar: #0B1323;
-  --bg-overlay: rgba(3, 7, 18, 0.85);
-
-  /* SURFACES */
-  --surface-primary: #111827;
-  --surface-secondary: #162238;
-  --surface-elevated: #1B2940;
-  --surface-hover: #253653;
-  --surface-input: #131F33;
-  --surface-glass: rgba(17, 24, 39, 0.75);
-
-  /* BRAND */
-  --accent-primary: #7C3AED;
-  --accent-primary-hover: #8B5CF6;
-  --accent-primary-active: #6D28D9;
-  --accent-cyan: #22D3EE;
-  --accent-cyan-hover: #67E8F9;
-  --accent-blue: #3B82F6;
-  --accent-pink: #EC4899;
-
-  /* TYPOGRAPHY */
-  --text-primary: #F1F5FF;
-  --text-secondary: #94A3B8;
-  --text-muted: #64748B;
-  --text-disabled: #475569;
-  --text-accent: #22D3EE;
-  --text-on-primary: #FFFFFF;
-
-  /* BORDERS */
-  --border-primary: #334155;
-  --border-secondary: #243249;
-  --border-subtle: rgba(148, 163, 184, 0.12);
-  --border-hover: #475569;
-  --border-focus: #7C3AED;
-
-  /* STATUS */
-  --success: #22C55E;
-  --warning: #F59E0B;
-  --danger: #EF4444;
-  --info: #38BDF8;
-
-  /* GRADIENTS */
-  --gradient-primary:
-    linear-gradient(135deg, #7C3AED 0%, #3B82F6 100%);
-
-  --gradient-neon:
-    linear-gradient(135deg, #7C3AED 0%, #22D3EE 100%);
-
-  --gradient-hero:
-    linear-gradient(120deg, #101D35 0%, #171333 60%, #073849 100%);
-
-  --gradient-sidebar:
-    linear-gradient(180deg, #080F1F 0%, #080D18 100%);
-
-  --gradient-card:
-    linear-gradient(145deg, #162238 0%, #111827 100%);
-
-  --gradient-text:
-    linear-gradient(90deg, #22D3EE 0%, #7C3AED 100%);
-
-  /* SHADOWS */
-  --shadow-card:
-    0 8px 32px rgba(0, 0, 0, 0.25);
-
-  --shadow-primary:
-    0 0 24px rgba(124, 58, 237, 0.25);
-
-  --shadow-cyan:
-    0 0 24px rgba(34, 211, 238, 0.20);
-
-  --shadow-button:
-    0 4px 20px rgba(124, 58, 237, 0.35);
-
-  --glow-neon:
-    0 0 12px rgba(124, 58, 237, 0.4),
-    0 0 30px rgba(59, 130, 246, 0.2);
-
-  /* BORDER RADIUS */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
-  --radius-2xl: 24px;
-  --radius-full: 9999px;
-
-  /* TRANSITIONS */
-  --transition-fast: 150ms ease;
-  --transition-normal: 250ms ease;
-  --transition-slow: 350ms ease;
-}
-```
+| Role | Token | Dark workspace | Light |
+|---|---|---|---|
+| Page background | `--bg-primary` | `#0F1115` | `#FAF8F5` |
+| Sidebar | `--bg-sidebar` | `#0B0D10` | `#FFFFFF` |
+| Card | `--surface-primary` | `#161A20` | `#FFFFFF` |
+| Secondary surface | `--surface-secondary` | `#1D222A` | `#F5F1EB` |
+| Border | `--border-secondary` | `#262C36` | `#E5E0D8` |
+| Main text | `--text-primary` | `#E8EAED` | `#1C1B1A` |
+| Secondary text | `--text-secondary` | `#A3ABB8` | `#59534B` |
+| Primary action | `--accent-primary` | `#F26B21` | `#D9531E` |
+| Text on primary action | `--text-on-primary` | `#14100D` | `#120B07` |
 
 ### Mandatory constraints
 
@@ -154,17 +67,17 @@ Apply the following visual distribution guideline across major application layou
 
 | Category | Approximate visual coverage | Purpose |
 |---|---|---|
-| Dark backgrounds and surfaces | 75% | Depth, cinematic atmosphere, visual comfort |
+| Neutral backgrounds and surfaces | 75% | Clear separation and visual comfort |
 | Typography, borders and neutral elements | 15% | Content clarity, visual hierarchy |
-| Accent colors and gradients | 10% | Interactions, highlights, branding |
+| Accent colors | 10% | Interactions, highlights, branding |
 
 These proportions are visual guidelines, not rigid pixel-count requirements.
 
-Never distribute neon colors evenly across the screen.
+Use orange accents selectively.
 
-Use the dark palette as the primary visual foundation.
+Use the approved palette for the active light or dark theme.
 
-Neon colors must emphasize meaningful interactions, active states and important information.
+Accent colors should emphasize meaningful interactions, active states and important information.
 
 ### Background hierarchy
 
@@ -179,16 +92,11 @@ Neon colors must emphasize meaningful interactions, active states and important 
 
 ### Accent hierarchy
 
-- Primary actions: `var(--gradient-primary)`
+- Primary actions: `var(--accent-primary)`
 - Hover interactions: `var(--accent-primary-hover)`
 - Selected navigation: `var(--accent-primary)`
-- Focus and active details: `var(--accent-cyan)`
-- Informational links: `var(--accent-blue)`
-- Rare decorative highlights: `var(--accent-pink)`
-
-Neon pink must not become a dominant color.
-
-Cyan and purple should complement each other rather than compete for attention.
+- Focus: use the existing theme-aware focus indicator.
+- Readable accent links: `var(--accent-label)`.
 
 ## 4. COMPONENT-LEVEL DESIGN RULES
 
@@ -196,10 +104,10 @@ Cyan and purple should complement each other rather than compete for attention.
 
 The sidebar must use:
 
-- Background: `var(--gradient-sidebar)`
+- Background: `var(--bg-sidebar)`
 - Default text: `var(--text-secondary)`
 - Active text: `var(--text-primary)`
-- Active highlight: `var(--gradient-primary)`
+- Active highlight: `var(--accent-soft)` with an `--accent-primary` edge.
 - Divider: `var(--border-subtle)`
 - Icon color: inherit from the corresponding text state.
 
@@ -230,23 +138,18 @@ Hover states may use:
 - Background: `var(--surface-hover)`
 - Border: `var(--border-hover)`
 
-Neon borders must be reserved for selected or highlighted cards.
+Use an accent border for selection when the control needs it.
 
 ### 4.4 Primary Buttons
 
 Primary action buttons must use:
 
-- Background: `var(--gradient-primary)`
+- Background: `var(--accent-primary)`
 - Text: `var(--text-on-primary)`
 - Border radius: `var(--radius-md)`
-- Shadow: `var(--shadow-button)`
 - Transition: `var(--transition-normal)`
 
-Hover effects may use `var(--glow-neon)`.
-
-Use a primary gradient button for the main action of a page.
-
-Do not turn every button into a glowing gradient button.
+Use the primary button for the main action of a page. Use `var(--accent-primary-hover)` on hover.
 
 ### 4.5 Secondary Buttons
 
@@ -300,33 +203,9 @@ Use the predefined semantic colors:
 
 Do not use these colors for unrelated decorative purposes.
 
-## 5. DARK CINEMATIC VISUAL STYLE
+## 5. VISUAL STYLE
 
-The entire application must maintain the following characteristics:
-
-**Dark:** Deep navy backgrounds with subtle surface separation.
-
-**Cold:** Blue and cyan undertones rather than warm background colors.
-
-**Cinematic:** Strong visual hierarchy, atmospheric depth and carefully controlled lighting.
-
-**Futuristic:** Modern shapes, refined components and subtle gradients.
-
-**Gen Z:** Visually expressive, contemporary, interactive and engaging without excessive decoration.
-
-**Premium:** Clean spacing, sharp typography, smooth motion and intentional composition.
-
-### Visual effects
-
-Use glassmorphism sparingly.
-
-Apply neon glow only when it improves interaction feedback or visual emphasis.
-
-Keep gradients concentrated in important elements.
-
-Avoid excessive blurring, saturated borders and competing visual effects.
-
-Support reduced-motion preferences and maintain readable contrast.
+Use neutral surfaces, subtle borders, readable typography, and compact spacing. Orange identifies primary actions, focus, and selection. Keep decorative effects restrained so the artwork is the main visual focus. Preserve the original colors of the brand assets and image content. Support reduced motion and maintain readable contrast.
 
 ## 6. PAGE CONSISTENCY RULES
 
@@ -453,11 +332,11 @@ A frontend implementation is considered design-system compliant only when:
 - [ ] No unauthorized color values are introduced.
 - [ ] Original CSS Root tokens remain unchanged.
 - [ ] Backgrounds and surfaces follow the established hierarchy.
-- [ ] Primary buttons use the correct gradient.
+- [ ] Primary buttons use the approved accent and text tokens.
 - [ ] Text follows the established typography color hierarchy.
 - [ ] Borders and focus states use approved tokens.
 - [ ] Status messages use the correct semantic colors.
-- [ ] Neon effects remain limited and intentional.
+- [ ] Decorative effects remain restrained.
 - [ ] All modified pages remain visually consistent.
 - [ ] Responsive layouts are checked.
 - [ ] Accessibility requirements are considered.
@@ -467,11 +346,11 @@ A frontend implementation is considered design-system compliant only when:
 
 The AI Model MUST NOT:
 
-- Replace Midnight Aurora with another palette.
-- Introduce an independent light theme.
+- Change the approved palette without owner approval.
+- Add another theme without owner approval.
 - Randomly change colors between pages.
 - Use arbitrary hardcoded colors.
-- Overuse neon purple, cyan or pink.
+- Use saturated decorative colors for standard controls.
 - Apply glowing effects to every card.
 - Modify protected CSS Root values.
 - Create different visual systems for separate modules.
@@ -495,13 +374,13 @@ Until approval is given, preserve the existing system.
 
 **NON-NEGOTIABLE INSTRUCTION FOR ALL AI CODING MODELS:**
 
-Treat the Midnight Aurora CSS Root Design System as the single source of truth for the entire FLUX Studio frontend.
+Treat the FLUX Studio design tokens as the single source of truth for the entire FLUX Studio frontend.
 
 For every frontend development task, whether creating, modifying, refactoring, optimizing or fixing a UI component, strictly preserve the approved colors and visual identity.
 
 Distribute the predefined color tokens according to component purpose, hierarchy, accessibility and interaction priority.
 
-Create a unified, polished, responsive, dark cinematic interface with controlled purple-blue-cyan neon accents.
+Create a responsive interface with neutral surfaces, orange actions and clear artwork presentation.
 
 Never replace consistency with arbitrary aesthetic decisions.
 

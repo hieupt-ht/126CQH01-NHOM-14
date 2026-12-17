@@ -55,7 +55,8 @@
   --transition-fast: 150ms ease;
   --transition-normal: 250ms ease;
   --transition-slow: 350ms ease;
-  --font-sans: Inter, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --font-sans: "Plus Jakarta Sans", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
   --accent-label: #A78BFA;
   --danger-solid: #B91C1C;
   /* Image overlays keep legible light text in both application themes. */
@@ -66,6 +67,12 @@
   --artwork-violet: #8B5CF6;
   --artwork-overlay: rgba(3, 7, 18, 0.85);
   --artwork-surface: #080D18;
+  --artwork-blend-base: var(--bg-primary);
+  --artwork-blend-glass: var(--surface-glass);
+  --artwork-blend-border: var(--border-subtle);
+  --artwork-hover-border: var(--accent-cyan);
+  --artwork-hover-shadow: var(--shadow-primary);
+  --text-on-danger: #FFFFFF;
   font-family: var(--font-sans);
   color-scheme: dark;
   font-synthesis: none;
@@ -111,4 +118,150 @@
   --gradient-sidebar: linear-gradient(180deg, #F8FAFF 0%, #EEF2FB 100%);
   --gradient-card: linear-gradient(145deg, #FFFFFF 0%, #EEF2FB 100%);
   --shadow-card: 0 8px 32px rgba(30, 47, 80, 0.08);
+}
+
+/* Neutral controls and panels. Artwork keeps its original color and motion tokens. */
+:where(.studio-shell, .ar-page, .login-panel) {
+  --artwork-blend-base: #080D18;
+  --artwork-blend-glass: rgba(17, 24, 39, 0.75);
+  --artwork-blend-border: rgba(148, 163, 184, 0.12);
+  --artwork-hover-border: #22D3EE;
+  --artwork-hover-shadow: 0 0 24px rgba(124, 58, 237, 0.25);
+
+  --bg-primary: #0F0F11;
+  --bg-secondary: #161619;
+  --bg-tertiary: #1F1F23;
+  --bg-elevated: #1F1F23;
+  --bg-sidebar: #161619;
+  --bg-navbar: #161619;
+  --bg-overlay: rgba(0, 0, 0, 0.75);
+  --surface-primary: #161619;
+  --surface-secondary: #1F1F23;
+  --surface-elevated: #1F1F23;
+  --surface-hover: #2A2A30;
+  --surface-input: #1F1F23;
+  --surface-glass: var(--surface-elevated);
+
+  --text-primary: #FAFAFA;
+  --text-secondary: #C4C4CC;
+  --text-muted: #A1A1AA;
+  --text-disabled: #81818A;
+  --text-accent: var(--text-primary);
+  --text-on-primary: #09090B;
+  --accent-primary: #FAFAFA;
+  --accent-primary-hover: #E4E4E7;
+  --accent-primary-active: #D4D4D8;
+  --accent-cyan: var(--text-primary);
+  --accent-cyan-hover: var(--text-secondary);
+  --accent-blue: var(--text-secondary);
+  --accent-pink: var(--text-primary);
+  --accent-label: var(--text-secondary);
+
+  --border-primary: #707078;
+  --border-secondary: #2A2A30;
+  --border-subtle: var(--border-secondary);
+  --border-hover: #A1A1AA;
+  --border-focus: var(--accent-primary);
+  --gradient-primary: var(--accent-primary);
+  --gradient-neon: var(--accent-primary);
+  --gradient-hero: var(--surface-primary);
+  --gradient-sidebar: var(--bg-sidebar);
+  --gradient-card: var(--surface-primary);
+  --shadow-primary: none;
+  --shadow-button: none;
+  --glow-neon: none;
+
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+:root[data-theme="light"] :where(.studio-shell, .ar-page, .login-panel) {
+  --artwork-hover-border: #08788D;
+  --bg-primary: #FAF8F5;
+  --bg-secondary: #FFFFFF;
+  --bg-tertiary: #EFEAE3;
+  --bg-elevated: #FFFFFF;
+  --bg-sidebar: #FFFFFF;
+  --bg-navbar: #FAF8F5;
+  --bg-overlay: rgba(34, 25, 16, 0.5);
+  --surface-primary: #FFFFFF;
+  --surface-secondary: #F5F1EB;
+  --surface-elevated: #FFFFFF;
+  --surface-hover: #EFEAE3;
+  --surface-input: #FAF8F5;
+
+  --text-primary: #1C1B1A;
+  --text-secondary: #59534B;
+  --text-muted: #6B665F;
+  --text-disabled: #746D63;
+  --text-on-primary: #120B07;
+  --accent-soft: rgba(217, 83, 30, .12);
+  --accent-primary: #D9531E;
+  --accent-primary-hover: #E46B36;
+  --accent-primary-active: #D9531E;
+  --accent-label: #963711;
+  --accent-cyan: #963711;
+  --accent-cyan-hover: #783010;
+  --border-primary: #93887B;
+  --border-secondary: #E5E0D8;
+  --border-hover: #6B665F;
+  --gradient-primary: var(--accent-primary);
+  --shadow-card: 0 1px 2px rgba(60, 40, 20, .06), 0 8px 24px rgba(60, 40, 20, .08);
+  --radius-lg: 10px;
+  --radius-xl: 10px;
+}
+
+:root[data-theme="light"] .studio-shell {
+  --warm-header: rgba(250, 248, 245, .75);
+  --warm-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23000' filter='url(%23n)' d='M0 0h160v160H0z'/%3E%3C/svg%3E");
+}
+
+:root[data-theme="light"] .studio-hero {
+  --artwork-hero-background: linear-gradient(120deg, #E8F0FF 0%, #F0E9FC 60%, #E0F4F7 100%);
+}
+
+/* Dark workspace: graphite surfaces and orange actions. */
+:root:not([data-theme="light"]) { --bg-primary: #0B0D10; }
+:root:not([data-theme="light"]) :where(.studio-shell, .ar-page, .login-panel) {
+  --bg-primary: #0F1115;
+  --bg-secondary: #0B0D10;
+  --bg-tertiary: #161A20;
+  --bg-elevated: #1D222A;
+  --bg-sidebar: #0B0D10;
+  --bg-navbar: #0B0D10;
+  --bg-overlay: rgba(11, 13, 16, .85);
+  --surface-primary: #161A20;
+  --surface-secondary: #1D222A;
+  --surface-elevated: #1D222A;
+  --surface-hover: #262C36;
+  --surface-input: #1D222A;
+  --border-primary: #343C49;
+  --border-secondary: #262C36;
+  --border-hover: #343C49;
+  --text-primary: #E8EAED;
+  --text-secondary: #A3ABB8;
+  --text-muted: #929BA8;
+  --text-disabled: #6B7482;
+  --text-on-primary: #14100D;
+  --accent-primary: #F26B21;
+  --accent-primary-hover: #FF853F;
+  --accent-primary-active: #E45D15;
+  --accent-soft: rgba(242, 107, 33, .14);
+  --accent-cyan: var(--accent-primary);
+  --accent-cyan-hover: var(--accent-primary-hover);
+  --accent-blue: var(--text-secondary);
+  --accent-pink: var(--accent-primary);
+  --accent-label: var(--text-secondary);
+  --success: #3FB950;
+  --warning: #E3B341;
+  --danger: #F85149;
+  --info: var(--text-secondary);
+  --shadow-card: none;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+  --artwork-surface: var(--bg-secondary);
+  --artwork-hover-border: var(--accent-primary);
+  --artwork-hover-shadow: none;
 }
