@@ -107,14 +107,26 @@ export function trellisGenerator(token: string): ModelGenerator {
   };
 }
 
-function safeError(error: unknown): string {
+/** Copy only numeric quota details from the provider response. */
+function quotaDetail(message: string): string {
+  const seconds = /\((\d+)s requested vs\. (\d+)s left\)/i.exec(message);
+  const wait = /try again in (\d+):(\d{2}):(\d{2})/i.exec(message);
+  const duration = seconds ? ` Cần ${seconds[1]} giây GPU, còn ${seconds[2]} giây.` : "";
+  if (!wait) return duration + " Vui lòng thử lại sau.";
+  const [hours, minutes, remainingSeconds] = wait.slice(1).map(Number);
+  const time = hours || minutes ? `${hours} giờ ${minutes} phút` : `${remainingSeconds} giây`;
+  return duration + ` Thử lại sau ${time}.`;
+}
+
+export function safeError(error: unknown): string {
   const providerError = error instanceof ModelProviderError ? error : undefined;
   const cause = providerError ? providerError.cause : error;
   const detail = cause && typeof cause === "object" ? cause as { message?: unknown; code?: unknown; status?: unknown; title?: unknown } : null;
   const message = detail ? [detail.message, detail.code, detail.status, detail.title].map(String).join(" ") : String(cause);
-  if (/quota|exceeded|too many|rate.limit|GPU duration/i.test(message)) {
+  const gpuQuota = /quota|GPU duration/i.test(message) || /\(\d+s requested vs\. \d+s left\)/i.test(message);
+  if (gpuQuota || /too many|rate.limit|\b429\b/i.test(message)) {
     console.warn("TRELLIS quota or rate limit", { stage: providerError?.stage ?? "unknown" });
-    return "Hugging Face báo hết lượt GPU hoặc quá nhiều yêu cầu. Vui lòng chờ rồi thử lại.";
+    return (gpuQuota ? "Hugging Face báo hết lượt GPU." : "Hugging Face báo quá nhiều yêu cầu.") + quotaDetail(message);
   }
   if (/too large/i.test(message)) return "Mô hình tạo ra quá lớn để lưu.";
   if (providerError) {

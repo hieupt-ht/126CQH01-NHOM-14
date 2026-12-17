@@ -10,7 +10,7 @@ import mongoose, { Types } from "mongoose";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import { createApp } from "../../src/app.js";
 import { createDeclaredIndexes, ImageModel } from "../../src/models/index.js";
-import { isGlb, ModelService } from "../../src/modules/model3d/model3d.js";
+import { isGlb, ModelService, safeError } from "../../src/modules/model3d/model3d.js";
 import { StorageRegistry, type ImageStorage } from "../../src/storage/storage.js";
 
 function glb() {
@@ -23,6 +23,16 @@ test("isGlb accepts only a complete binary glTF 2", () => {
   assert.equal(isGlb(glb()), true);
   assert.equal(isGlb(glb().subarray(0, 22)), false);
   assert.equal(isGlb(Buffer.from("<html>not a model</html>")), false);
+});
+
+test("quota errors show the seconds and waiting time Hugging Face reported", () => {
+  assert.equal(
+    safeError({ message: "You have exceeded your ZeroGPU quota (120s requested vs. 80s left). Try again in 23:59:44. Authenticate" }),
+    "Hugging Face báo hết lượt GPU. Cần 120 giây GPU, còn 80 giây. Thử lại sau 23 giờ 59 phút.",
+  );
+  assert.equal(safeError(new Error("You have exceeded your ZeroGPU quota")), "Hugging Face báo hết lượt GPU. Vui lòng thử lại sau.");
+  assert.equal(safeError({ status: 429, title: "Too many requests" }), "Hugging Face báo quá nhiều yêu cầu. Vui lòng thử lại sau.");
+  assert.equal(safeError(new Error("GPU quota. Try again in 00:00:42.")), "Hugging Face báo hết lượt GPU. Thử lại sau 42 giây.");
 });
 
 test("3D model: owner scoped generation, file and AR share link", { timeout: 240000 }, async () => {
