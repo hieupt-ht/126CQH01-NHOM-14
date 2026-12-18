@@ -6,6 +6,7 @@ import { imageBackHref } from "../../services/listNavigation";
 import ImageFavoriteButton from "../../components/library/ImageFavoriteButton";
 import PrivateImage from "../../components/library/PrivateImage";
 import ImageActionDialog, { type ImageAction } from "../../components/library/ImageActionDialog";
+import VideoSoundForm from "./VideoSoundForm";
 import MotionPreview from "../../components/create/MotionPreview";
 import Icon from "../../components/ui/Icon";
 import ModelButton from "../../components/model3d/ModelButton";
@@ -14,7 +15,7 @@ import "./ImageDetailPage.css";
 
 export default function ImageDetailPage({ imageId }: { imageId: string }) {
   const { data: image, loading, error, reload } = useResource<ImageRecord>("/images/" + encodeURIComponent(imageId));
-  const videos = useResource<{ items: { id: string; prompt: string; durationSeconds: number; createdAt: string; contentUrl: string }[] }>("/images/" + encodeURIComponent(imageId) + "/videos");
+  const videos = useResource<{ soundEnabled?: boolean; items: { id: string; hasSound?: boolean; prompt: string; durationSeconds: number; createdAt: string; contentUrl: string }[] }>("/images/" + encodeURIComponent(imageId) + "/videos");
   const [action, setAction] = useState<ImageAction | null>(null);
   const [showMotion, setShowMotion] = useState(false);
   const [favoriteError, setFavoriteError] = useState("");
@@ -48,7 +49,7 @@ export default function ImageDetailPage({ imageId }: { imageId: string }) {
           {!videos.loading && !videos.error && !videos.data?.items.length && <div className="detail-videos__state"><Icon name="sparkles" size={22} /><p>Chưa có ảnh động nào từ ảnh này. Hãy bắt đầu bằng cách mô tả chuyển động bạn muốn.</p></div>}
           {videos.data?.items.map(video => <article className="detail-video" key={video.id}>
             <video controls playsInline preload="metadata" src={video.contentUrl} aria-label="Ảnh động đã tạo" />
-            <div><p><strong>Mô tả chuyển động</strong></p><p>{video.prompt}</p><p>{video.durationSeconds.toLocaleString("vi-VN")} giây · {new Date(video.createdAt).toLocaleString("vi-VN")}</p><a className="studio-button studio-button--subtle" href={video.contentUrl} download="flux-motion.mp4">Tải ảnh động</a></div>
+            <div><p><strong>{video.hasSound ? "Bản có tiếng" : "Mô tả chuyển động"}</strong></p><p>{video.prompt}</p><p>{video.durationSeconds.toLocaleString("vi-VN")} giây · {new Date(video.createdAt).toLocaleString("vi-VN")}</p><a className="studio-button studio-button--subtle" href={video.contentUrl} download="flux-motion.mp4">Tải ảnh động</a>{videos.data?.soundEnabled && !video.hasSound && <VideoSoundForm videoId={video.id} onSaved={videos.reload} />}</div>
           </article>)}
         </section>
         </div>

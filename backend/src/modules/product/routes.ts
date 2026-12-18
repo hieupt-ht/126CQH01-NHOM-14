@@ -165,7 +165,14 @@ export function createProductRouter(
   router.get("/images/:id/videos", async (request, response) => {
     if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình ảnh động trong backend.");
     const image = await ownedImage(request.params.id, response);
-    response.json({ success: true, data: { items: await dependencies.video.list(String(owner(response)), String(image._id)) } });
+    response.json({ success: true, data: { soundEnabled: dependencies.video.soundEnabled, items: await dependencies.video.list(String(owner(response)), String(image._id)) } });
+  });
+  router.post("/video-experiment/:id/sound", async (request, response) => {
+    if (!dependencies.video) throw new AppError(503, "SOUND_UNAVAILABLE", "Tạo âm thanh chưa được cấu hình.");
+    const { prompt } = parseInput(z.object({ prompt: z.string().trim().min(1).max(500) }).strict(), request.body);
+    const key = parseInput(z.string().regex(/^[a-zA-Z0-9_-]{16,100}$/), request.get("Idempotency-Key"));
+    const id = parseInput(z.string().regex(/^[a-f0-9]{64}$/), request.params.id);
+    response.status(202).json({ success: true, data: await dependencies.video.addSound(String(owner(response)), id, key, prompt) });
   });
   router.get("/video-experiment/:id", async (request, response) => {
     if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình Gemini video.");

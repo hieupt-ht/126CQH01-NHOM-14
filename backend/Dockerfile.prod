@@ -15,6 +15,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
 FROM node:24-alpine AS runtime
+RUN apk add --no-cache ffmpeg
 ENV NODE_ENV=production \
     PORT=3000 \
     IMAGE_STORAGE_DIR=/app/data/images

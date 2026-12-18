@@ -46,7 +46,7 @@ export async function startServer(config: AppConfig = validateEnv()): Promise<Se
       config.promptTranslationEnabled) : undefined;
     const videoStorage = hasStorage ? new VideoStorage(getCloudinaryClient(), config.storageNamespace, config.cloudinaryTimeoutMs) : undefined;
     const models = storage ? new ModelService(registry, config.imageStorageDir, config.jwtSecret, config.huggingFaceToken ? trellisGenerator(config.huggingFaceToken) : undefined) : undefined;
-    const server = createApp(config, { models, video: config.geminiVideoKey && storage ? new VideoExperiment(config.geminiVideoKey, config.geminiVideoModel, registry, config.huggingFaceToken, videoStorage) : undefined, generations: config.generationEnabled ? generations : undefined, avatars: storage ? new AvatarService(storage, registry) : undefined, registry, userLimit: config.dailyUserLimit, appLimit: config.dailyAppLimit }).listen(config.port, '0.0.0.0');
+    const server = createApp(config, { models, video: config.geminiVideoKey && storage ? new VideoExperiment(config.geminiVideoKey, config.geminiVideoModel, registry, config.huggingFaceToken, videoStorage, undefined, config.elevenLabsApiKey) : undefined, generations: config.generationEnabled ? generations : undefined, avatars: storage ? new AvatarService(storage, registry) : undefined, registry, userLimit: config.dailyUserLimit, appLimit: config.dailyAppLimit }).listen(config.port, '0.0.0.0');
     if (generations) { workers.set(server, generations); generations.start(); }
     await once(server, 'listening');
     console.info(`Backend listening on port ${config.port}.`);

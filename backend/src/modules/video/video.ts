@@ -5,6 +5,8 @@ import { GoogleGenAI } from "@google/genai";
 import { AppError } from "../../errors/app-error.js";
 import type { StorageRegistry } from "../../storage/storage.js";
 import type { ImageDocument } from "../../models/image.model.js";
+import { DailyUsageModel } from "../../models/index.js";
+import { addSoundEffects } from "./sound-effects.js";
 import type { VideoStorage } from "./video-storage.js";
 
 // Local experiment: receipt survives restarts to prevent accidental duplicate billing;
@@ -12,6 +14,7 @@ import type { VideoStorage } from "./video-storage.js";
 const schema = new mongoose.Schema({
   _id: String, userId: { type: String, required: true }, payloadHash: { type: String, required: true },
   status: { type: String, required: true }, createdAt: { type: Date, default: Date.now },
+  sourceVideoId: String,
   imageId: String, prompt: String, durationSeconds: Number, bytes: Number,
 }, { collection: "video_experiment_receipts", versionKey: false });
 const Receipt = mongoose.models.VideoExperimentReceipt ?? mongoose.model("VideoExperimentReceipt", schema);
@@ -117,7 +120,7 @@ export class VideoExperiment {
   private active = false;
   private suggestions = new Map<string, { count: number; until: number }>();
   constructor(private key: string, private model: string, private registry: StorageRegistry, private huggingFaceToken?: string, private videoStorage?: VideoStorage,
-    private generate: typeof requestWanVideo = requestWanVideo) {}
+    private generate: typeof requestWanVideo = requestWanVideo, private soundKey?: string) {}
   async suggest(userId: string, originalPrompt: string): Promise<string> {
     if (!originalPrompt.trim()) throw new AppError(404, "PROMPT_NOT_FOUND", "Không tìm thấy mô tả gốc của ảnh.");
     const now = Date.now();
@@ -193,6 +196,62 @@ export class VideoExperiment {
     if (saved === "succeeded" && hasStoredVideo) return { status: "succeeded", message: undefined };
     return { status: "needs_review", message: saved === "succeeded" ? "Video tạm đã hết hạn hoặc máy chủ đã khởi động lại." : "Không xác định được kết quả sau khi máy chủ khởi động lại; kiểm tra trước khi tạo lại." };
   }
+  get soundEnabled() { return Boolean(this.soundKey && this.videoStorage); }
+  async addSound(userId: string, id: string, key: string, prompt: string) {
+    if (!this.soundKey || !this.videoStorage) throw new AppError(503, "SOUND_UNAVAILABLE", "Tạo âm thanh chưa được cấu hình.");
+    const source = await Receipt.findOne({ _id: id, userId, status: "succeeded", bytes: { $gt: 0 }, sourceVideoId: { $exists: false } }).lean<VideoRecord>();
+    if (!source) throw new AppError(404, "NOT_FOUND", "Không tìm thấy video gốc đã lưu.");
+    const audioId = hash(userId + ":audio:" + key);
+    const payloadHash = hash(JSON.stringify([id, prompt]));
+    const dateKey = new Date().toISOString().slice(0, 10);
+    const quota = { scopeType: "user" as const, scopeId: "video-audio:" + userId, dateKey };
+    const appQuota = { scopeType: "application" as const, scopeId: "video-audio", dateKey };
+    let created = false;
+    try {
+      await mongoose.connection.transaction(async session => {
+        created = false;
+        const existing = await Receipt.findById(audioId).session(session).lean<{ payloadHash: string }>();
+        if (existing) {
+          if (existing.payloadHash !== payloadHash) throw new AppError(409, "VIDEO_KEY_CONFLICT", "Yêu cầu đã dùng cho nội dung khác.");
+          return;
+        }
+        for (const [bucket, maximum] of [[appQuota, 15], [quota, 3]] as const) {
+          await DailyUsageModel.updateOne(bucket, { $setOnInsert: { reservedRequests: 0 } }, { upsert: true, session });
+          const reserved = await DailyUsageModel.updateOne({ ...bucket, reservedRequests: { $lt: maximum } }, { $inc: { reservedRequests: 1 } }, { session });
+          if (!reserved.modifiedCount) throw new AppError(429, "SOUND_LIMIT", "Đã hết lượt tạo âm thanh hôm nay.");
+        }
+        await Receipt.create([{ _id: audioId, userId, payloadHash, sourceVideoId: id, imageId: source.imageId,
+          prompt, durationSeconds: source.durationSeconds, status: "processing" }], { session });
+        created = true;
+      });
+    } catch (error) {
+      if ((error as { code?: number }).code !== 11000) throw error;
+      const existing = await Receipt.findById(audioId).lean<{ payloadHash: string }>();
+      if (existing?.payloadHash !== payloadHash) throw new AppError(409, "VIDEO_KEY_CONFLICT", "Yêu cầu đang được xử lý hoặc đã dùng cho nội dung khác.");
+      created = false;
+    }
+    if (created) {
+      this.results.set(audioId, { status: "processing", expiresAt: Date.now() + 180000 });
+      void this.processSound(audioId, userId, id, prompt, source.durationSeconds ?? 3.5);
+    }
+    return { id: audioId, ...(await this.get(userId, audioId)) };
+  }
+  private async processSound(audioId: string, userId: string, id: string, prompt: string, seconds: number) {
+    try {
+      const storage = this.videoStorage!;
+      const video = await storage.read(id);
+      const output = await addSoundEffects(this.soundKey!, video, prompt, seconds);
+      await storage.put(audioId, userId, output);
+      const saved = await Receipt.updateOne({ _id: audioId, status: "processing" }, { $set: { status: "succeeded", bytes: output.length } });
+      if (!saved.matchedCount) throw new Error("Sound metadata not saved");
+      this.results.delete(audioId);
+    } catch {
+      this.results.set(audioId, { status: "needs_review", message: "Chưa xác nhận được bản có tiếng. Video gốc vẫn sử dụng được.", expiresAt: Date.now() + 180000 });
+      await Receipt.updateOne({ _id: audioId, status: "processing" }, { $set: { status: "needs_review" } }).catch(() => undefined);
+      const timer = setTimeout(() => this.results.delete(audioId), 180000);
+      timer.unref();
+    }
+  }
   async get(userId: string, id: string) {
     if (!/^[a-f0-9]{64}$/.test(id)) throw new AppError(404, "NOT_FOUND", "Không tìm thấy video.");
     const receipt = await Receipt.findOne({ _id: id, userId }).lean();
@@ -219,6 +278,6 @@ export class VideoExperiment {
   }
   async list(userId: string, imageId: string) {
     const records = await Receipt.find({ userId, imageId, status: "succeeded", bytes: { $gt: 0 } }).sort({ createdAt: -1 }).limit(50).lean();
-    return records.map(record => ({ id: record._id, prompt: record.prompt, durationSeconds: record.durationSeconds, bytes: record.bytes, createdAt: record.createdAt, contentUrl: `/api/v1/video-experiment/${record._id}/content` }));
+    return records.map(record => ({ id: record._id, hasSound: Boolean(record.sourceVideoId), prompt: record.prompt, durationSeconds: record.durationSeconds, bytes: record.bytes, createdAt: record.createdAt, contentUrl: `/api/v1/video-experiment/${record._id}/content` }));
   }
 }
