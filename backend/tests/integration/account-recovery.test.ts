@@ -40,9 +40,26 @@ test("password recovery consumes a challenge once and revokes existing sessions"
     // Seed the same persisted challenge a successful send would create, without calling SMTP.
     const digest = (scope: string, value: string) =>
       createHmac("sha256", jwtSecret).update(JSON.stringify([scope, value])).digest("hex");
+    const unknownEmail = "unknown@example.test";
+    const unknownId = digest("password-reset-email", unknownEmail);
+    const forgot = await api("/password/forgot", { email: unknownEmail });
+    assert.equal(forgot.status, 202);
+    const { data } = await forgot.json();
+    assert.ok(data.expiresInSeconds > 0 && data.expiresInSeconds <= 30);
+
+    const issued = await PasswordResetModel.findById(unknownId).orFail();
+    assert.equal(+issued.resendAt, +issued.expiresAt);
+    assert.equal((await api("/password/forgot", { email: unknownEmail })).status, 202);
+    assert.equal((await PasswordResetModel.findById(unknownId).orFail()).codeHash, issued.codeHash);
+
+    const past = new Date(Date.now() - 1000);
+    await PasswordResetModel.updateOne({ _id: unknownId }, { $set: { resendAt: past, expiresAt: past } });
+    assert.equal((await api("/password/forgot", { email: unknownEmail })).status, 202);
+    assert.ok(+(await PasswordResetModel.findById(unknownId).orFail()).expiresAt > Date.now());
+
     const id = digest("password-reset-email", email);
     await PasswordResetModel.create({ _id: id, codeHash: digest(id, "123456"),
-      expiresAt: new Date(Date.now() + 300000), resendAt: new Date(), attempts: 0 });
+      expiresAt: new Date(Date.now() + 30_000), resendAt: new Date(), attempts: 0 });
     const newPassword = "replacement-password-123";
     assert.equal((await api("/password/reset", { email, password: newPassword, code: "123455" })).status, 400);
     const parallel = await Promise.all([1, 2].map(() => api("/password/reset", { email, password: newPassword, code: "123456" })));

@@ -9,6 +9,8 @@ import { PasswordResetModel } from "../../models/password-reset.model.js";
 import { AppError } from "../../errors/app-error.js";
 import { parseInput, type AuthConfig } from "./auth.js";
 
+const OTP_TTL_SECONDS = 30;
+
 const email = z.string().trim().toLowerCase().email().max(254);
 const requestSchema = z.object({ email }).strict();
 const resetSchema = z.object({ email, code: z.string().regex(/^\d{6}$/), password: z.string().min(8).max(128) }).strict();
@@ -31,16 +33,17 @@ export function registerRecoveryRoutes(router: Router, config: AuthConfig, limit
     const code = String(randomInt(1_000_000)).padStart(6, "0");
     const codeHash = digest(id, code);
     const now = new Date();
+    const expiresAt = new Date(+now + OTP_TTL_SECONDS * 1000);
     const challenge = await PasswordResetModel.findOneAndUpdate(
       { _id: id, $or: [{ resendAt: { $lte: now } }, { resendAt: { $exists: false } }] },
-      { $set: { codeHash, attempts: 0, resendAt: new Date(+now + 60_000), expiresAt: new Date(+now + 300_000) } },
+      { $set: { codeHash, attempts: 0, resendAt: expiresAt, expiresAt } },
       { upsert: true, new: true },
     ).catch(error => { if (error?.code === 11000) return null; throw error; });
     const user = await UserModel.exists({ email: input.email, status: "active", passwordHash: { $type: "string" } });
-    response.status(202).json({ success: true, data: {} });
+    response.status(202).json({ success: true, data: { expiresInSeconds: Math.max(0, (+expiresAt - Date.now()) / 1000) } });
     if (challenge && user) void transport.sendMail({
       from: sender, to: input.email, subject: "Mã đặt lại mật khẩu FLUX Studio",
-      text: `Mã xác nhận của bạn là ${code}. Mã có hiệu lực trong 5 phút và chỉ dùng một lần.`,
+      text: `Mã xác nhận của bạn là ${code}. Mã có hiệu lực trong ${OTP_TTL_SECONDS} giây kể từ lúc yêu cầu và chỉ dùng một lần.`,
     }).catch(() => console.warn("Password recovery email delivery failed."));
   });
 
