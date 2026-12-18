@@ -15,13 +15,43 @@ test("sound effects adapter muxes a mock audio response into MP4", { skip: !ffmp
   const transport: typeof fetch = async (url, options) => {
     calls++;
     assert.match(String(url), /^https:\/\/api\.elevenlabs\.io\/v1\/sound-generation/);
-    assert.deepEqual(JSON.parse(String(options?.body)), { text: "Tiếng mưa", duration_seconds: 1 });
+    const body = JSON.parse(String(options?.body));
+    assert.match(body.text, /một tiếng meo tự nhiên của mèo/i);
+    assert.match(body.text, /No human voices.*background music/);
+    assert.equal(body.prompt_influence, 0.85);
+    assert.equal(body.model_id, "eleven_text_to_sound_v3");
+    assert.equal(body.duration_seconds, 1);
     return new Response(new Uint8Array(audio), { status: 200 });
   };
-  const output = await addSoundEffects("test-only", video, "Tiếng mưa", 1, transport);
+  const output = await addSoundEffects("test-only", video, "Một tiếng meo tự nhiên của mèo", 1, transport);
   assert.equal(calls, 1);
   const streams = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries",
     "stream=codec_type,duration", "-of", "json", "pipe:0"], { input: output, encoding: "utf8" })).streams;
   assert.deepEqual(streams.map((stream: { codec_type: string }) => stream.codec_type), ["video", "audio"]);
   assert.ok(Math.abs(Number(streams[0].duration) - Number(streams[1].duration)) < 0.1);
+
+  const recorded = await addSoundEffects("", video, "Tiếng mèo kêu tự nhiên", 1,
+    async () => { assert.fail("The recording should not call ElevenLabs"); },
+    { kind: "scene", startSeconds: 0.4 });
+  const initialSound = execFileSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-vn", "-t", "0.25",
+    "-ac", "1", "-f", "s16le", "pipe:1"], { input: recorded });
+  assert.ok(initialSound.length > 0 && initialSound.every(sample => sample === 0));
+  const wind = await addSoundEffects("", video, "Tiếng gió nhẹ tự nhiên", 1,
+    async () => { assert.fail("Wind synthesis should not call ElevenLabs"); });
+  assert.ok(wind.length > video.length);
+
+  const music = await addSoundEffects("test-only", video, "Piano nhẹ", 1, async (url, options) => {
+    assert.match(String(url), /^https:\/\/api\.elevenlabs\.io\/v1\/music\?/);
+    const body = JSON.parse(String(options?.body));
+    assert.equal(body.force_instrumental, true);
+    assert.equal(body.music_length_ms, 3000);
+    return new Response(new Uint8Array(audio), { status: 200 });
+  }, { kind: "music", volume: 0.2 });
+  const musicStreams = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries",
+    "stream=codec_type,duration", "-of", "json", "pipe:0"], { input: music, encoding: "utf8" })).streams;
+  assert.ok(Math.abs(Number(musicStreams[0].duration) - Number(musicStreams[1].duration)) < 0.1);
+  const silent = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono",
+    "-t", "1", "-f", "mp3", "pipe:1"]);
+  await assert.rejects(addSoundEffects("test-only", video, "Piano nhẹ", 1,
+    async () => new Response(new Uint8Array(silent)), { kind: "music", volume: 0.2 }), /gần như im lặng/);
 });

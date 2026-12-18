@@ -28,6 +28,27 @@ test("motion suggestion sends the original prompt and returns editable text", as
     assert.equal(body.model, "gemini-3.1-flash-lite");
     assert.equal(body.generation_config.thinking_level, "minimal");
     assert.equal(body.generation_config.max_output_tokens, 512);
+    const image = Buffer.from("fixture");
+    await requestMotionSuggestion(ai, "Một chú mèo", { motionPrompt: "Mèo há miệng", image, mime: "image/png", durationSeconds: 4.5 });
+    assert.equal(body.input[0].data, image.toString("base64"));
+    assert.equal(body.input[0].mime_type, "image/png");
+    assert.equal(JSON.parse(body.input[1].text).motionPrompt, "Mèo há miệng");
+    assert.match(body.system_instruction, /Tiếng mèo kêu tự nhiên/);
+    assert.match(body.system_instruction, /Không diễn giải động vật há miệng/);
+    await requestMotionSuggestion(ai, "Một chú mèo", { image, mime: "image/png", durationSeconds: 4.5 });
+    assert.equal(body.input[0].data, image.toString("base64"));
+    assert.deepEqual(JSON.parse(body.input[1].text), { originalPrompt: "Một chú mèo", durationSeconds: 4.5 });
+    assert.match(body.system_instruction, /đúng một hành động chính/);
+    await requestMotionSuggestion(ai, "Mèo phi hành gia", {
+      image, mime: "image/png", durationSeconds: 4.5, motionPrompt: "Lơ lửng trong không gian",
+      musicVariation: "Piano nhẹ", imageStyle: "tet",
+    });
+    assert.match(body.system_instruction, /nhạc nền không lời/);
+    assert.equal(JSON.parse(body.input[1].text).previousSuggestion, "Piano nhẹ");
+    assert.equal(JSON.parse(body.input[1].text).imageStyle, "tet");
+    assert.match(body.system_instruction, /tet là Tết Việt Nam/);
+
+
   } finally { server.close(); }
 });
 
@@ -83,12 +104,14 @@ test("videos are grouped per source image, oldest first, with content only for s
     { _id: id(2), imageId: "img-a", status: "processing", prompt: "b", durationSeconds: 2, bytes: undefined, createdAt: at(5) },
     { _id: id(1), imageId: "img-a", status: "succeeded", prompt: "a", durationSeconds: 3.5, bytes: 1200, createdAt: at(1) },
     { _id: id(3), imageId: "img-b", status: "succeeded", prompt: "c", durationSeconds: 1, bytes: 0, createdAt: at(2) },
+    { _id: id(4), imageId: "img-a", status: "temporary", prompt: "d", durationSeconds: 1, createdAt: at(6) },
   ]);
   assert.deepEqual([...grouped.keys()].sort(), ["img-a", "img-b"]);
   const a = grouped.get("img-a")!;
-  assert.deepEqual(a.map(video => video.id), [id(1), id(2)]);
+  assert.deepEqual(a.map(video => video.id), [id(1), id(2), id(4)]);
   assert.equal(a[0].contentUrl, `/api/v1/video-experiment/${id(1)}/content`);
   assert.equal(a[1].contentUrl, null);
   assert.equal(a[1].status, "processing");
+  assert.equal(a[2].contentUrl, `/api/v1/video-experiment/${id(4)}/content`);
   assert.equal(grouped.get("img-b")![0].contentUrl, null, "a record without stored bytes has no content");
 });

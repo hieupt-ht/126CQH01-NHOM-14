@@ -17,7 +17,7 @@ test("video persists and stays owner scoped after the service restarts", { timeo
     const registry = { forObject: () => ({ openRead: async () => Readable.from([Buffer.from("source")]) }) } as unknown as StorageRegistry;
     const bytes = Buffer.concat([Buffer.alloc(4), Buffer.from("ftypisom")]);
     const files = new Map<string, Buffer>();
-    const storage = { put: async (id: string, _owner: string, data: Buffer) => { files.set(id, data); }, read: async (id: string) => files.get(id)! } as unknown as VideoStorage;
+    const storage = { put: async (id: string, _owner: string, data: Buffer) => { files.set(id, data); }, read: async (id: string) => files.get(id)!, remove: async (id: string) => { files.delete(id); } } as unknown as VideoStorage;
     let calls = 0;
     const generate = async () => { calls++; return bytes; };
     const service = new VideoExperiment("key", "model", registry, "hf_test", storage, generate);
@@ -33,5 +33,60 @@ test("video persists and stays owner scoped after the service restarts", { timeo
     await assert.rejects(restarted.content(other, job.id));
     assert.equal((await restarted.create(owner, "test-idempotency-key", image, "Tóc bay nhẹ", 3.5)).status, "succeeded");
     assert.equal(calls, 1);
+
+    let soundCalls = 0;
+    const withSoundBytes = Buffer.concat([bytes, Buffer.from("audio")]);
+    const withSound = new VideoExperiment("key", "model", registry, "hf_test", storage, generate, "test-sound-key",
+      async (_key, video, prompt) => {
+        soundCalls++;
+        assert.deepEqual(video, bytes);
+        if (prompt === "Audio failure") throw new Error("mock provider failure");
+        return withSoundBytes;
+      }, { user: 2, app: 2 });
+    const waitForPlayback = async (id: string) => {
+      for (let i = 0; i < 200; i++) {
+        const result = await withSound.get(owner, id);
+        if (result.status !== "processing") return result;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      assert.fail("Video job did not finish");
+    };
+    const sound = await withSound.create(owner, "test-video-with-audio", image, "Mèo há miệng", 3.5, "Một tiếng mèo kêu");
+    const ready = await waitForPlayback(sound.id);
+    assert.equal(ready.status, "succeeded");
+    assert.ok("contentId" in ready && ready.contentId);
+    assert.deepEqual(await withSound.content(owner, ready.contentId), withSoundBytes);
+    assert.deepEqual(await withSound.content(owner, sound.id), bytes);
+    await assert.rejects(withSound.content(other, ready.contentId));
+    assert.equal((await withSound.listForImages(owner, [imageId])).get(imageId)?.filter(item => item.contentUrl?.includes(ready.contentId)).length, 1);
+    await withSound.create(owner, "test-video-with-audio", image, "Mèo há miệng", 3.5, "Một tiếng mèo kêu");
+    assert.equal(soundCalls, 1);
+    assert.equal(calls, 2);
+
+    const failed = await withSound.create(owner, "test-failing-audio", image, "Mèo chạy", 3.5, "Audio failure");
+    const fallback = await waitForPlayback(failed.id);
+    assert.equal(fallback.status, "succeeded");
+    assert.match(fallback.message ?? "", /Video gốc đã lưu/);
+    assert.deepEqual(await withSound.content(owner, failed.id), bytes);
+    await assert.rejects(withSound.addSound(owner, job.id, "test-limit-third-sound", "Another effect"), /hết lượt/);
+    const freeSound = await withSound.addSound(owner, job.id, "test-free-wind-sound", "Tiếng gió nhẹ tự nhiên");
+    assert.equal((await waitForPlayback(freeSound.id)).status, "succeeded");
+    const freeMeow = await withSound.addSound(owner, job.id, "test-free-cat-sound", "Tiếng mèo kêu tự nhiên");
+    assert.equal((await waitForPlayback(freeMeow.id)).status, "succeeded");
+    assert.equal((await withSound.listForImages(owner, [imageId])).get(imageId)?.find(video => video.id === job.id)?.contentUrl,
+      `/api/v1/video-experiment/${job.id}/content`);
+    assert.equal((await withSound.listForImages(owner, [imageId])).get(imageId)?.find(video => video.id === freeMeow.id)?.sourceVideoId, job.id);
+    await withSound.remove(other, job.id);
+    assert.equal(files.has(job.id), true);
+    await withSound.remove(owner, freeMeow.id);
+    assert.equal(files.has(freeMeow.id), false);
+    assert.equal(files.has(job.id), true);
+    await withSound.remove(owner, job.id);
+    assert.equal(files.has(job.id), false);
+    assert.equal(files.has(freeSound.id), false);
+    await assert.rejects(withSound.content(owner, job.id));
+    assert.ok(!(await withSound.listForImages(owner, [imageId])).get(imageId)?.some(video => video.id === job.id));
+    await withSound.remove(owner, job.id);
+
   } finally { await mongoose.disconnect(); await repl.stop(); }
 });

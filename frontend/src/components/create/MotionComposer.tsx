@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import Icon from "../ui/Icon";
+import MotionSoundOptions from "./MotionSoundOptions";
 import { MAX_MOTION_PROMPT, useMotionJob } from "../../hooks/useMotionJob";
 import { useAutoGrow } from "../../hooks/useAutoGrow";
 import type { VideoSummary } from "../../services/videos";
@@ -61,9 +62,9 @@ export default function MotionComposer({ source, onExit, onCreated }: {
       <div className="create-prompt__footer">
         <div className="create-prompt__tools">
           <button type="button" className="studio-button studio-button--subtle create-example-button" disabled={busy}
-            aria-busy={job.suggesting} onClick={() => { void job.suggest().then((ok) => { if (ok) input.current?.focus(); }); }}>
-            {job.suggesting ? <span className="create-spinner chat-entry__spinner" aria-hidden="true" /> : <Icon name="wand" size={15} />}
-            {job.suggesting ? "Đang gợi ý…" : "Gợi ý"}
+            aria-busy={job.suggestionKind === "motion"} onClick={() => { void job.suggest().then((ok) => { if (ok) input.current?.focus(); }); }}>
+            {job.suggestionKind === "motion" ? <span className="create-spinner chat-entry__spinner" aria-hidden="true" /> : <Icon name="wand" size={15} />}
+            {job.suggestionKind === "motion" ? "Đang gợi ý…" : "Gợi ý"}
           </button>
           <label className="chat-motion-composer__duration">
             <span>Thời lượng <strong>{secondsFormat.format(job.duration)} giây</strong></span>
@@ -72,11 +73,12 @@ export default function MotionComposer({ source, onExit, onCreated }: {
           </label>
         </div>
         <button type="button" className="studio-button studio-button--primary create-compose-submit"
-          disabled={busy || !job.prompt.trim()} aria-busy={job.submitting} onClick={() => { void submit(); }}>
+          disabled={busy || !job.canSubmit} aria-busy={job.submitting} onClick={() => { void submit(); }}>
           {job.submitting ? <span className="create-spinner" aria-hidden="true" /> : <Icon name="sparkles" size={17} />}
           {job.submitting ? "Đang gửi…" : "Tạo ảnh động"}
         </button>
       </div>
+      <MotionSoundOptions job={job} disabled={busy} />
       {job.error ? (
         <p className="create-message create-message--error" id="motion-composer-error" role="alert"><Icon name="info" size={15} />{job.error}</p>
       ) : (

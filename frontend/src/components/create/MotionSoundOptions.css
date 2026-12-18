@@ -1,0 +1,35 @@
+.motion-sound-options {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  color: var(--text-secondary);
+}
+
+.motion-sound-options__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--text-primary);
+}
+
+.motion-sound-options__toggle input {
+  accent-color: var(--accent-primary);
+}
+
+.motion-sound-options__field {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.motion-sound-options__field textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font: inherit;
+  resize: vertical;
+}

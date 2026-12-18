@@ -7,7 +7,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY tsconfig.json ./
 COPY src ./src
-RUN npm run build
+RUN npm run build && cp src/modules/video/cat-meow.ogg dist/modules/video/cat-meow.ogg
 
 FROM node:24-alpine AS prod-deps
 WORKDIR /app

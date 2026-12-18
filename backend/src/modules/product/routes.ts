@@ -148,35 +148,53 @@ export function createProductRouter(
   });
   router.post("/images/:id/motion-suggestion", async (request, response) => {
     if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình Gemini trong backend.");
-    parseInput(z.object({}).strict(), request.body);
+    const { soundPromptSource, durationSeconds, musicVariation } = parseInput(z.object({
+      durationSeconds: z.number().min(0.5).max(5).refine(value => Number.isInteger(value * 2)).default(3.5),
+      soundPromptSource: z.string().trim().min(1).max(1000).optional(),
+      musicVariation: z.string().trim().max(500).optional(),
+    }).strict(), request.body);
+    if (soundPromptSource && !dependencies.video.recordedSoundEnabled) throw new AppError(503, "SOUND_UNAVAILABLE", "Tạo âm thanh chưa được cấu hình.");
     const image = await ownedImage(request.params.id, response);
-    const job = await GenerationModel.findOne({ _id: image.generationId, userId: owner(response) }).select("originalPrompt");
+    const job = await GenerationModel.findOne({ _id: image.generationId, userId: owner(response) }).select("originalPrompt settings.style");
     if (!job?.originalPrompt) throw new AppError(404, "PROMPT_NOT_FOUND", "Không tìm thấy mô tả gốc của ảnh.");
-    const suggestion = await dependencies.video.suggest(String(owner(response)), job.originalPrompt);
+    const style = z.enum(IMAGE_STYLES).safeParse(job.settings?.style);
+    const suggestion = await dependencies.video.suggest(String(owner(response)), job.originalPrompt,
+      { image, durationSeconds, motionPrompt: soundPromptSource, musicVariation, imageStyle: style.data });
     response.json({ success: true, data: { suggestion } });
   });
   router.post("/images/:id/video-experiment", async (request, response) => {
     if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình Gemini video trong backend.");
-    const input = parseInput(z.object({ prompt: z.string().trim().min(1).max(1000), durationSeconds: z.number().min(0.5).max(5).refine(value => Number.isInteger(value * 2)).default(3.5) }).strict(), request.body);
+    const input = parseInput(z.object({ prompt: z.string().trim().min(1).max(1000), durationSeconds: z.number().min(0.5).max(5).refine(value => Number.isInteger(value * 2)).default(3.5), soundPrompt: z.string().trim().min(1).max(500).optional() }).strict(), request.body);
     const key = parseInput(z.string().regex(/^[a-zA-Z0-9_-]{16,100}$/), request.get("Idempotency-Key"));
     const image = await ownedImage(request.params.id, response);
-    response.status(202).json({ success: true, data: await dependencies.video.create(String(owner(response)), key, image, input.prompt, input.durationSeconds) });
+    response.status(202).json({ success: true, data: await dependencies.video.create(String(owner(response)), key, image, input.prompt, input.durationSeconds, input.soundPrompt) });
   });
   router.get("/images/:id/videos", async (request, response) => {
     if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình ảnh động trong backend.");
     const image = await ownedImage(request.params.id, response);
-    response.json({ success: true, data: { soundEnabled: dependencies.video.soundEnabled, items: await dependencies.video.list(String(owner(response)), String(image._id)) } });
+    response.json({ success: true, data: { soundEnabled: dependencies.video.soundEnabled, recordedSoundEnabled: dependencies.video.recordedSoundEnabled, items: await dependencies.video.list(String(owner(response)), String(image._id)) } });
   });
   router.post("/video-experiment/:id/sound", async (request, response) => {
     if (!dependencies.video) throw new AppError(503, "SOUND_UNAVAILABLE", "Tạo âm thanh chưa được cấu hình.");
-    const { prompt } = parseInput(z.object({ prompt: z.string().trim().min(1).max(500) }).strict(), request.body);
+    const { prompt, options } = parseInput(z.object({
+      prompt: z.string().trim().min(1).max(500),
+      options: z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("scene"), startSeconds: z.number().min(0).max(6).optional() }).strict(),
+        z.object({ kind: z.literal("music"), volume: z.number().min(0.05).max(0.6).optional() }).strict(),
+      ]).optional(),
+    }).strict(), request.body);
     const key = parseInput(z.string().regex(/^[a-zA-Z0-9_-]{16,100}$/), request.get("Idempotency-Key"));
     const id = parseInput(z.string().regex(/^[a-f0-9]{64}$/), request.params.id);
-    response.status(202).json({ success: true, data: await dependencies.video.addSound(String(owner(response)), id, key, prompt) });
+    response.status(202).json({ success: true, data: await dependencies.video.addSound(String(owner(response)), id, key, prompt, options) });
   });
   router.get("/video-experiment/:id", async (request, response) => {
     if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình Gemini video.");
     response.json({ success: true, data: await dependencies.video.get(String(owner(response)), String(request.params.id)) });
+  });
+  router.delete("/video-experiment/:id", async (request, response) => {
+    if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình ảnh động.");
+    await dependencies.video.remove(String(owner(response)), String(request.params.id));
+    response.status(204).end();
   });
   router.get("/video-experiment/:id/content", async (request, response) => {
     if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình Gemini video.");

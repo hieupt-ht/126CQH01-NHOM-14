@@ -20,6 +20,8 @@ export interface AppConfig {
   recoveryGmailAddress?: string;
   recoveryGmailAppPassword?: string;
   elevenLabsApiKey?: string;
+  dailySoundUserLimit: number;
+  dailySoundAppLimit: number;
   mongooseAutoIndex: boolean;
   sessionCookieName: string;
   sessionTtlDays: number;
@@ -162,6 +164,8 @@ export function validateEnv(source: EnvSource = process.env): AppConfig {
     recoveryGmailAddress: source.RECOVERY_GMAIL_ADDRESS?.trim() || undefined,
     recoveryGmailAppPassword: source.RECOVERY_GMAIL_APP_PASSWORD?.replace(/\s/g, "") || undefined,
     elevenLabsApiKey: source.ELEVENLABS_API_KEY?.trim() || undefined,
+    dailySoundUserLimit: readInteger(source, 'DAILY_SOUND_USER_LIMIT', 15, 1, 10000),
+    dailySoundAppLimit: readInteger(source, 'DAILY_SOUND_APP_LIMIT', 100, 1, 10000),
     mongooseAutoIndex: readBoolean(source, 'MONGOOSE_AUTO_INDEX', nodeEnv !== 'production'),
     sessionCookieName: cookieName,
     sessionTtlDays: readInteger(source, 'SESSION_TTL_DAYS', 7, 1, 365),
