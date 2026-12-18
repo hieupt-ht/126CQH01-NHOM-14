@@ -61,8 +61,18 @@ test("password recovery consumes a challenge once and revokes existing sessions"
     await PasswordResetModel.create({ _id: id, codeHash: digest(id, "123456"),
       expiresAt: new Date(Date.now() + 30_000), resendAt: new Date(), attempts: 0 });
     const newPassword = "replacement-password-123";
-    assert.equal((await api("/password/reset", { email, password: newPassword, code: "123455" })).status, 400);
-    const parallel = await Promise.all([1, 2].map(() => api("/password/reset", { email, password: newPassword, code: "123456" })));
+    assert.equal((await api("/password/verify", { email, code: "123455" })).status, 400);
+    assert.equal((await api("/password/reset", { email, password: newPassword, resetToken: "0".repeat(64) })).status, 400);
+    const verifications = await Promise.all([1, 2].map(() => api("/password/verify", { email, code: "123456" })));
+    assert.deepEqual(verifications.map(result => result.status).sort(), [200, 400]);
+    const verified = verifications.find(result => result.ok)!;
+    const { data: { resetToken } } = await verified.json();
+    assert.equal((await api("/me", undefined, cookie)).status, 200);
+    const grantId = digest("password-reset-grant", email);
+    const grant = await PasswordResetModel.findById(grantId).orFail();
+    assert.equal(grant.codeHash, digest(grantId, resetToken));
+    assert.ok(+grant.expiresAt > Date.now() + 30_000);
+    const parallel = await Promise.all([1, 2].map(() => api("/password/reset", { email, password: newPassword, resetToken })));
     assert.deepEqual(parallel.map(result => result.status).sort(), [204, 400]);
     assert.equal((await api("/me", undefined, cookie)).status, 401);
     assert.equal((await api("/login", { email, password })).status, 401);

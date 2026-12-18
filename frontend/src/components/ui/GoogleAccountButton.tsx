@@ -3,8 +3,8 @@ import { api } from "../../services/api";
 import { UI_PREVIEW } from "../../services/uiPreview";
 
 type Identity = {
-  initialize(options: { client_id: string; nonce: string; callback: (result: { credential: string }) => void }): void;
-  renderButton(host: HTMLElement, options: { type: "standard"; text: "signin_with" | "continue_with"; locale: string }): void;
+  initialize(options: { client_id: string; nonce: string; ux_mode: "popup"; callback: (result: { credential: string }) => void }): void;
+  renderButton(host: HTMLElement, options: { type: "standard"; text: "continue_with"; locale: string; size?: "large"; shape?: "pill"; theme?: "outline" }): void;
 };
 const identity = () => (window as Window & { google?: { accounts?: { id: Identity } } }).google?.accounts?.id;
 let scriptPromise: Promise<Identity> | undefined;
@@ -47,7 +47,7 @@ export default function GoogleAccountButton({ mode, clientId, onComplete }: {
       if (!active || !container) return;
       const { nonce } = await api<{ nonce: string }>("/auth/google/challenge", { method: "POST" });
       if (!active) return;
-      google.initialize({ client_id: clientId, nonce, callback: ({ credential }) => {
+      google.initialize({ client_id: clientId, nonce, ux_mode: "popup", callback: ({ credential }) => {
         if (!active || submitting) return;
         submitting = true;
         container.replaceChildren();
@@ -58,7 +58,10 @@ export default function GoogleAccountButton({ mode, clientId, onComplete }: {
         });
       } });
       container.replaceChildren();
-      google.renderButton(container, { type: "standard", text: mode === "login" ? "signin_with" : "continue_with", locale: "vi" });
+      google.renderButton(container, {
+        type: "standard", text: "continue_with", locale: "vi",
+        ...(mode === "login" ? { size: "large", shape: "pill", theme: "outline" } : {}),
+      });
     }
     void prepare().catch(reason => { if (active) setError(reason.message); });
     return () => { active = false; container?.replaceChildren(); };
