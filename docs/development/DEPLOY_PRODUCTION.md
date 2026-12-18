@@ -137,3 +137,10 @@ docker compose -f compose.prod.yaml --env-file .env.production up -d --build
 ```
 
 Báo trong nhóm trước khi deploy để hai người không chạy cùng lúc. Docker giữ image cũ cho tới khi bản mới build xong; dọn bớt bằng `docker image prune -f` khi ổ đầy.
+
+### Google, khôi phục mật khẩu và âm thanh
+
+- Google Cloud: tạo OAuth Web Client, thêm frontend production và localhost vào Authorized JavaScript origins. Cấu hình GOOGLE_CLIENT_ID ở backend. Email đã có tài khoản phải liên kết Google từ Cài đặt sau khi đăng nhập vào tài khoản đó.
+- Gmail: dùng tài khoản gửi riêng với xác minh hai bước và App Password. Cấu hình RECOVERY_GMAIL_ADDRESS và RECOVERY_GMAIL_APP_PASSWORD trên VM. Kiểm tra VM mở được kết nối TLS tới smtp.gmail.com:465. Không ghi App Password vào repo.
+- Chạy lệnh tạo chỉ mục theo hướng dẫn ở trên trước khi bật các tính năng tài khoản, để có unique index cho Google subject và TTL cho mã khôi phục.
+- ELEVENLABS_API_KEY bật nút Thêm âm thanh trong Chi tiết ảnh đối với video đã lưu. Docker backend có FFmpeg. Giới hạn 3 lượt âm thanh/tài khoản/ngày và 15 lượt toàn hệ thống/ngày, tách khỏi lượt tạo ảnh. Lượt được giữ lúc nhận yêu cầu. Bản MP4 có tiếng là tệp riêng.
