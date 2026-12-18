@@ -45,7 +45,10 @@ export async function startServer(config: AppConfig = validateEnv()): Promise<Se
         : undefined,
       config.promptTranslationEnabled) : undefined;
     const videoStorage = hasStorage ? new VideoStorage(getCloudinaryClient(), config.storageNamespace, config.cloudinaryTimeoutMs) : undefined;
-    const models = storage ? new ModelService(registry, config.imageStorageDir, config.jwtSecret, config.huggingFaceToken ? trellisGenerator(config.huggingFaceToken) : undefined) : undefined;
+    const model3dToken = config.huggingFaceToken3d ?? config.huggingFaceToken;
+    const models = storage
+      ? new ModelService(registry, config.imageStorageDir, config.jwtSecret, model3dToken ? trellisGenerator(model3dToken) : undefined)
+      : undefined;
     const video = config.geminiVideoKey && storage
       ? new VideoExperiment(config.geminiVideoKey, config.geminiVideoModel, registry, config.huggingFaceToken, videoStorage, undefined, config.elevenLabsApiKey, undefined,
         { user: config.dailySoundUserLimit, app: config.dailySoundAppLimit })

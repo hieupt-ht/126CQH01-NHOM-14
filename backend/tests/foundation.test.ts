@@ -130,6 +130,15 @@ test('VIDEO_ENABLED keeps motion video off outside development unless fully conf
   );
 });
 
+test('HUGGINGFACE_TOKEN_3D is optional, validated and independent of VIDEO_ENABLED', () => {
+  assert.equal(validateEnv({ ...validEnvironment }).huggingFaceToken3d, undefined);
+  assert.equal(validateEnv({ ...validEnvironment, HUGGINGFACE_TOKEN_3D: ' hf_own3dtoken1 ' }).huggingFaceToken3d, 'hf_own3dtoken1');
+  assert.throws(
+    () => validateEnv({ ...validEnvironment, HUGGINGFACE_TOKEN_3D: 'not-a-token' }),
+    (error: unknown) => error instanceof EnvironmentValidationError && error.message.startsWith('HUGGINGFACE_TOKEN_3D') && !error.message.includes('not-a-token'),
+  );
+});
+
 test('authentication can run with generation disabled and no cloud credentials', () => {
   const config = validateEnv({
     ...validEnvironment,

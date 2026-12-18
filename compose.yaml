@@ -47,6 +47,7 @@ services:
       MAX_IMAGE_UPLOAD_MB: ${MAX_IMAGE_UPLOAD_MB:-10}
       GENERATION_ENABLED: ${GENERATION_ENABLED:-false}
       HUGGINGFACE_TOKEN: ${HUGGINGFACE_TOKEN:-}
+      HUGGINGFACE_TOKEN_3D: ${HUGGINGFACE_TOKEN_3D:-}
       GEMINI_VIDEO_API_KEY: ${GEMINI_VIDEO_API_KEY:-}
       GEMINI_VIDEO_MODEL: ${GEMINI_VIDEO_MODEL:-gemini-omni-1.2-flash}
       # Local Docker uses Vietnamese prompt translation for every team member.

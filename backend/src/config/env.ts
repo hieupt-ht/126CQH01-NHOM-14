@@ -30,6 +30,8 @@ export interface AppConfig {
   generationEnabled: boolean;
   geminiVideoKey?: string;
   huggingFaceToken?: string;
+  /** Optional separate Hugging Face account for Tạo 3D, so it does not share ZeroGPU quota with motion video. */
+  huggingFaceToken3d?: string;
   geminiVideoModel: string;
   promptTranslationEnabled: boolean;
   cloudflareAccountId?: string;
@@ -144,7 +146,9 @@ export function validateEnv(source: EnvSource = process.env): AppConfig {
       if (!source[key]?.trim()) throw new EnvironmentValidationError(key + ' is required when VIDEO_ENABLED=true.');
     if (!/^hf_[A-Za-z0-9]+$/.test(source.HUGGINGFACE_TOKEN!.trim())) throw new EnvironmentValidationError('HUGGINGFACE_TOKEN is invalid.');
   }
-  const cloudinaryAccountAlias = source.CLOUDINARY_ACCOUNT_ALIAS?.trim() || 'demo-primary';
+  const huggingFaceToken3d = source.HUGGINGFACE_TOKEN_3D?.trim() || undefined;
+  if (huggingFaceToken3d && !/^hf_[A-Za-z0-9]+$/.test(huggingFaceToken3d)) throw new EnvironmentValidationError('HUGGINGFACE_TOKEN_3D is invalid.');
+  const cloudinaryAccountAlias =source.CLOUDINARY_ACCOUNT_ALIAS?.trim() || 'demo-primary';
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(cloudinaryAccountAlias)) throw new EnvironmentValidationError('CLOUDINARY_ACCOUNT_ALIAS is invalid.');
   const cookieName = source.SESSION_COOKIE_NAME?.trim() || 'flux_session';
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(cookieName)) throw new EnvironmentValidationError('SESSION_COOKIE_NAME is invalid.');
@@ -174,6 +178,7 @@ export function validateEnv(source: EnvSource = process.env): AppConfig {
     generationEnabled, promptTranslationEnabled, storageNamespace,
     geminiVideoKey: videoEnabled ? source.GEMINI_VIDEO_API_KEY?.trim() || undefined : undefined,
     huggingFaceToken: videoEnabled ? source.HUGGINGFACE_TOKEN?.trim() || undefined : undefined,
+    huggingFaceToken3d,
     geminiVideoModel: source.GEMINI_VIDEO_MODEL?.trim() || "gemini-omni-1.2-flash",
     cloudflareAccountId: source.CLOUDFLARE_ACCOUNT_ID?.trim(), cloudflareApiToken: source.CLOUDFLARE_API_TOKEN?.trim(),
     cloudinaryCloudName: source.CLOUDINARY_CLOUD_NAME?.trim() || undefined,

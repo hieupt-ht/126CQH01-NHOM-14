@@ -103,7 +103,7 @@ export default function ModelDialog({ imageId, onState, onClose }: {
     {error && !model && <button type="button" className="studio-button studio-button--subtle" onClick={() => void load()}>Thử lại</button>}
 
     {model && !processing && <>
-      {!hasModel && <p className="model-dialog__hint">Ảnh được gửi tới Hugging Face (máy chủ công cộng) để dựng 3D, dùng chung hạn mức GPU với ảnh động. Ảnh một vật thể, nền đơn giản cho kết quả tốt nhất.</p>}
+      {!hasModel && <p className="model-dialog__hint">Ảnh được gửi tới Hugging Face (máy chủ công cộng) để dựng 3D, dùng hạn mức GPU miễn phí của Hugging Face. Ảnh một vật thể, nền đơn giản cho kết quả tốt nhất.</p>}
       <div className="model-dialog__actions">
         {hasModel && <button type="button" className="studio-button studio-button--primary" disabled={busy} onClick={() => void showInRoom()}>Mở trên điện thoại</button>}
         <button type="button" className={"studio-button " + (hasModel ? "studio-button--subtle" : "studio-button--primary")} disabled={busy} onClick={() => void generate()}>

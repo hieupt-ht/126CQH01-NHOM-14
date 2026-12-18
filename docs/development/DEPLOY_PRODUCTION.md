@@ -104,7 +104,7 @@ Khi Atlas, Cloudflare và Cloudinary đã điền đủ: đặt `GENERATION_ENAB
 
 ### Bật ảnh động (tuỳ chọn)
 
-Mặc định tắt ở production. Cờ này cũng bật nút **Tạo 3D** (cùng `HUGGINGFACE_TOKEN`; file GLB nằm ở `/app/data/models` trong volume `backend_checkpoints`). Để bật: điền `GEMINI_VIDEO_API_KEY` (Google AI Studio, có thể tính phí) và `HUGGINGFACE_TOKEN` (dạng `hf_...`, dùng hạn mức ZeroGPU của tài khoản), đặt `VIDEO_ENABLED=true`, rồi chạy lại `up -d`. Thiếu key hoặc thiếu Cloudinary thì backend từ chối khởi động. Trạng thái video tạm giữ trong RAM của một tiến trình, nên chỉ chạy một container backend.
+Mặc định tắt ở production. Cờ này cũng bật nút **Tạo 3D** (cùng `HUGGINGFACE_TOKEN`; file GLB nằm ở `/app/data/models` trong volume `backend_checkpoints`). Để bật: điền `GEMINI_VIDEO_API_KEY` (Google AI Studio, có thể tính phí) và `HUGGINGFACE_TOKEN` (dạng `hf_...`, dùng hạn mức ZeroGPU của tài khoản), đặt `VIDEO_ENABLED=true`, rồi chạy lại `up -d`. Thiếu key hoặc thiếu Cloudinary thì backend từ chối khởi động. Tùy chọn: `HUGGINGFACE_TOKEN_3D` (token của một tài khoản Hugging Face khác) để Tạo 3D dùng hạn mức ZeroGPU riêng, không tranh với ảnh động; bỏ trống thì Tạo 3D dùng `HUGGINGFACE_TOKEN`. Mỗi token chỉ nên thuộc về tài khoản thật của một thành viên. Trạng thái video tạm giữ trong RAM của một tiến trình, nên chỉ chạy một container backend.
 
 ## 8. Kiểm tra sau deploy
 
