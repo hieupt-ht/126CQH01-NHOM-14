@@ -9,8 +9,8 @@
 .model-dialog__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .model-dialog__actions .studio-button { min-height: 44px; }
 .model-dialog__share { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-top: 18px; }
-.model-dialog__share img { border-radius: var(--radius-md); }
-.model-dialog__share > div { flex: 1; min-width: 200px; }
+.model-dialog__share img { max-width: 100%; height: auto; border-radius: var(--radius-md); }
+.model-dialog__share > div { flex: 1 1 min(100%, 200px); min-width: 0; }
 .model-dialog__link { display: block; overflow-wrap: anywhere; color: var(--accent-cyan); font-size: 0.75rem; }
 .ar-page { display: flex; flex-direction: column; gap: 12px; min-height: 100dvh; padding: 16px; background: var(--bg-primary); color: var(--text-primary); }
 .ar-page h1 { margin: 0; font-size: 1.25rem; }

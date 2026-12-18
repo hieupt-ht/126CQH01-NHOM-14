@@ -55,3 +55,10 @@
 .video-sound-form__timing label { flex: 1 1 100px; }
 .video-sound-form__actions { justify-content: flex-end; }
 .video-sound-form small, .video-sound > p { color: var(--text-secondary); font-size: 0.8125rem; }
+
+@media (max-width: 640px) {
+  .video-sound .video-sound-form { padding: 12px; }
+  .video-sound-form__choices label, .video-sound-form .studio-button { min-height: 44px; }
+  .video-sound-form input:not([type="radio"]), .video-sound-form textarea { font-size: 1rem; }
+  .video-sound .video-sound-form__timing > .studio-button { flex: 1 1 auto; justify-content: center; }
+}

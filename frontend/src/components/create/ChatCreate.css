@@ -404,3 +404,18 @@
   border-radius: var(--radius-full);
   box-shadow: var(--shadow-card);
 }
+
+@media (max-width: 767px) {
+  .chat-create__header { gap: 8px; padding-inline: 10px; }
+  .chat-create__composer { padding-inline: 8px; }
+  .chat-create__composer .create-prompt textarea,
+  .chat-motion-composer textarea { font-size: 1rem; }
+  .chat-motion__caption .studio-button { min-height: 44px; }
+}
+@media (max-width: 767px) and (max-height: 520px) {
+  .studio-shell--create .chat-create__composer {
+    max-height: min(58dvh, 280px);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+}

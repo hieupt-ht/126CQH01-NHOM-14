@@ -55,12 +55,12 @@ export async function addSoundEffects(apiKey: string, video: Buffer, prompt: str
       musicGain = Math.min(-18 - mean, -1 - peak, 36);
     }
     const fadeOut = `afade=t=out:st=${duration - fade}:d=${fade}`;
-    const trim = `apad,atrim=duration=${duration},${fadeOut}`;
+    const trim = `apad=whole_dur=${duration},atrim=duration=${duration},${fadeOut}`;
     const delay = Math.round(start * 1000);
     const sceneFilter = recordedMeow && start + 1.55 < duration
       ? `[1:a:0]aresample=44100,asetpts=N/SR/TB,asplit=2[first][second];` +
-        `[first]adelay=${delay}:all=1[a];[second]adelay=${delay + 1550}:all=1[b];` +
-        `[a][b]amix=inputs=2:normalize=0,${trim}[sound]`
+        `[first]apad=whole_dur=1.55,atrim=duration=1.55[a];` +
+        `[a][second]concat=n=2:v=0:a=1,asetpts=N/SR/TB,adelay=${delay}:all=1,${trim}[sound]`
       : `[1:a:0]aresample=44100,asetpts=N/SR/TB,adelay=${delay}:all=1,${trim}[sound]`;
     const filter = music
       ? `[1:a:0]volume=${musicGain}dB,volume=${options?.volume ?? 0.2},afade=t=in:d=${fade},${trim}[sound]`
