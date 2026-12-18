@@ -124,3 +124,32 @@
 .detail-video .studio-button { min-height: 42px; padding: 9px 14px; font-size: 0.8125rem; }
 .detail-toast { font-size: 0.8125rem; }
 @media (max-width: 640px) { .detail-video { grid-template-columns: 1fr; } .detail-actions__secondary { grid-template-columns: 1fr; } .detail-videos__header .studio-button { width: 100%; justify-content: center; } }
+
+.detail-sound-form {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-md);
+}
+
+.detail-sound-form label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.detail-sound-form input,
+.detail-sound-form select {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--surface-input);
+  color: var(--text-primary);
+}
+
+.detail-sound-form input[type="range"] {
+  accent-color: var(--accent-primary);
+}

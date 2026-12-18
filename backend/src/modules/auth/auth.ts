@@ -11,7 +11,8 @@ import {
   type Response,
 } from "express";
 import argon2 from "argon2";
-import { SignJWT, jwtVerify } from "jose";
+import { createRemoteJWKSet, SignJWT, jwtVerify } from "jose";
+import { registerRecoveryRoutes } from "./recovery.js";
 import { z } from "zod";
 import type { SessionDocument } from "../../models/session.model.js";
 import type { UserDocument } from "../../models/user.model.js";
@@ -27,6 +28,9 @@ export function principal(response: Response): AuthPrincipal {
 }
 export type AuthConfig = Pick<
   AppConfig,
+  | "googleClientId"
+  | "recoveryGmailAddress"
+  | "recoveryGmailAppPassword"
   | "frontendOrigin"
   | "jwtSecret"
   | "sessionCookieName"
@@ -211,7 +215,7 @@ export function createAuthRouter(config: AuthConfig): Router {
     const now = Date.now();
     for (const [key, entry] of attempts)
       if (entry.resetAt <= now) attempts.delete(key);
-    const key = request.ip ?? "unknown";
+    const key = (request.ip ?? "unknown") + ":" + request.path;
     const entry = attempts.get(key) ?? { count: 0, resetAt: now + 15 * 60_000 };
     if (entry.count >= 10 || (!attempts.has(key) && attempts.size >= 10000)) {
       response.setHeader(
@@ -272,21 +276,7 @@ export function createAuthRouter(config: AuthConfig): Router {
     timeCost: 2,
     parallelism: 1,
   });
-  router.post("/login", limit, async (request, response) => {
-    const input = parseInput(credentials, request.body);
-    const user = await UserModel.findOne({ email: input.email }).select(
-      "+passwordHash",
-    );
-    const valid = await argon2.verify(
-      user?.passwordHash ?? (await dummyHash),
-      input.password,
-    );
-    if (!user || user.status !== "active" || !valid)
-      throw new AppError(
-        401,
-        "INVALID_CREDENTIALS",
-        "Email hoặc mật khẩu chưa đúng.",
-      );
+  const createSession = async (request: Request, response: Response, user: UserDocument) => {
     const expiresAt = new Date(Date.now() + config.sessionTtlDays * 86400000);
     const tokenId = randomBytes(32).toString("hex");
     const token = await issueAccessToken(
@@ -320,7 +310,93 @@ export function createAuthRouter(config: AuthConfig): Router {
       expires: expiresAt,
     });
     response.json({ success: true, data: { user: userDto(user), csrfToken, welcome } });
+  };
+  router.post("/login", limit, async (request, response) => {
+    const input = parseInput(credentials, request.body);
+    const user = await UserModel.findOne({ email: input.email }).select(
+      "+passwordHash",
+    );
+    const valid = await argon2.verify(
+      user?.passwordHash ?? (await dummyHash),
+      input.password,
+    );
+    if (!user?.passwordHash || user.status !== "active" || !valid)
+      throw new AppError(
+        401,
+        "INVALID_CREDENTIALS",
+        "Email hoặc mật khẩu chưa đúng.",
+      );
+    await createSession(request, response, user);
   });
+  const googleKeys = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
+  const googleCredential = z.object({ credential: z.string().min(1).max(10000) }).strict();
+  const nonceCookie = "flux_google_nonce";
+  const nonceOptions = { ...cookieOptions(config), path: "/api/v1/auth/google" };
+  router.get("/options", (_request, response) => {
+    response.json({ success: true, data: {
+      googleClientId: config.googleClientId ?? null,
+      recoveryEnabled: Boolean(config.recoveryGmailAddress && config.recoveryGmailAppPassword),
+    } });
+  });
+  router.post("/google/challenge", limit, (_request, response) => {
+    if (!config.googleClientId) throw new AppError(503, "GOOGLE_UNAVAILABLE", "Đăng nhập Google chưa được cấu hình.");
+    const nonce = randomBytes(32).toString("hex");
+    response.cookie(nonceCookie, nonce, { ...nonceOptions, maxAge: 5 * 60_000 });
+    response.json({ success: true, data: { nonce } });
+  });
+  const readGoogle = async (request: Request, response: Response) => {
+    if (!config.googleClientId) throw new AppError(503, "GOOGLE_UNAVAILABLE", "Đăng nhập Google chưa được cấu hình.");
+    const { credential } = parseInput(googleCredential, request.body);
+    const nonce = request.headers.cookie?.match(/(?:^|;\s*)flux_google_nonce=([a-f0-9]{64})(?:;|$)/)?.[1];
+    response.clearCookie(nonceCookie, nonceOptions);
+    try {
+      if (!nonce) throw new Error("Missing Google nonce");
+      const { payload } = await jwtVerify(credential, googleKeys, {
+        issuer: ["https://accounts.google.com", "accounts.google.com"], audience: config.googleClientId,
+        algorithms: ["RS256"], requiredClaims: ["exp", "iat", "sub", "nonce"],
+      });
+      if (payload.nonce !== nonce || !payload.sub || payload.email_verified !== true)
+        throw new Error("Invalid Google claims");
+      const email = z.string().email().max(254).parse(payload.email).toLowerCase();
+      return { subject: payload.sub, email, googleHostsEmail: email.endsWith("@gmail.com") || typeof payload.hd === "string",
+        name: typeof payload.name === "string" ? payload.name.trim().slice(0, 80) : "" };
+    } catch {
+      throw new AppError(401, "GOOGLE_INVALID", "Không xác minh được tài khoản Google. Vui lòng thử lại.");
+    }
+  };
+  router.post("/google/login", limit, async (request, response) => {
+    const identity = await readGoogle(request, response);
+    let user = await UserModel.findOne({ googleSubject: identity.subject });
+    if (!user) {
+      if (!identity.googleHostsEmail)
+        throw new AppError(409, "GOOGLE_LINK_REQUIRED", "Với email ngoài Google, hãy đăng nhập vào FLUX Studio và liên kết Google trong Cài đặt.");
+      try {
+        user = await UserModel.create({ googleSubject: identity.subject, email: identity.email,
+          displayName: identity.name || identity.email.split("@")[0].slice(0, 80), welcomePending: true });
+      } catch (error) {
+        if ((error as { code?: number }).code !== 11000) throw error;
+        user = await UserModel.findOne({ googleSubject: identity.subject });
+        if (!user) throw new AppError(409, "GOOGLE_LINK_REQUIRED", "Email đã có tài khoản. Hãy đăng nhập bằng mật khẩu và liên kết Google trong Cài đặt.");
+      }
+    }
+    if (user.status !== "active") throw new AppError(401, "INVALID_CREDENTIALS", "Không thể đăng nhập.");
+    await createSession(request, response, user);
+  });
+  router.post("/google/link", requireSession(config), requireCsrf, limit, async (request, response) => {
+    const { subject, email } = await readGoogle(request, response);
+    const user = principal(response).user;
+    if (user.email !== email) throw new AppError(400, "GOOGLE_EMAIL_MISMATCH", "Email Google phải trùng email của tài khoản hiện tại.");
+    try {
+      const result = await UserModel.updateOne({ _id: user._id, $or: [{ googleSubject: { $exists: false } }, { googleSubject: subject }] },
+        { $set: { googleSubject: subject } });
+      if (!result.matchedCount) throw new AppError(409, "GOOGLE_ALREADY_LINKED", "Tài khoản đã liên kết với một tài khoản Google khác.");
+    } catch (error) {
+      if ((error as { code?: number }).code !== 11000) throw error;
+      throw new AppError(409, "GOOGLE_ALREADY_LINKED", "Tài khoản Google đã được liên kết.");
+    }
+    response.json({ success: true, data: {} });
+  });
+  registerRecoveryRoutes(router, config, limit);
   router.get("/me", requireSession(config), (_request, response) => {
     response.json({
       success: true,

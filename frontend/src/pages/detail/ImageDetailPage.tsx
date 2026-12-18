@@ -6,15 +6,37 @@ import { imageBackHref } from "../../services/listNavigation";
 import ImageFavoriteButton from "../../components/library/ImageFavoriteButton";
 import PrivateImage from "../../components/library/PrivateImage";
 import ImageActionDialog, { type ImageAction } from "../../components/library/ImageActionDialog";
+import VideoSoundForm from "./VideoSoundForm";
+import DeleteMotionButton from "../../components/create/DeleteMotionButton";
 import MotionPreview from "../../components/create/MotionPreview";
 import Icon from "../../components/ui/Icon";
 import ModelButton from "../../components/model3d/ModelButton";
 import { trapDialogFocus } from "../../components/ui/dialogFocus";
 import "./ImageDetailPage.css";
 
+type SavedVideoRecord = { id: string; hasSound?: boolean; prompt: string; durationSeconds: number; createdAt: string; contentUrl: string };
+
+function SavedVideo({ video, imageId, canGenerate, canAddSound, onSaved }: {
+  video: SavedVideoRecord; imageId: string; canGenerate: boolean; canAddSound: boolean; onSaved: () => void;
+}) {
+  const player = useRef<HTMLVideoElement>(null);
+  return <article className="detail-video">
+    <video ref={player} controls playsInline preload="metadata" src={video.contentUrl} aria-label="Ảnh động đã tạo" />
+    <div>
+      <p><strong>{video.hasSound ? "Bản có tiếng" : "Mô tả chuyển động"}</strong></p>
+      <p>{video.prompt}</p>
+      <p>{video.durationSeconds.toLocaleString("vi-VN")} giây · {new Date(video.createdAt).toLocaleString("vi-VN")}</p>
+      <a className="studio-button studio-button--subtle" href={video.contentUrl} download="flux-motion.mp4">Tải ảnh động</a>
+      <DeleteMotionButton videoId={video.id} hasVariants={!video.hasSound} onDeleted={onSaved} />
+      {canAddSound && !video.hasSound && <VideoSoundForm videoId={video.id} imageId={imageId}
+        motionPrompt={video.prompt} durationSeconds={video.durationSeconds} player={player} canGenerate={canGenerate} onSaved={onSaved} />}
+    </div>
+  </article>;
+}
+
 export default function ImageDetailPage({ imageId }: { imageId: string }) {
   const { data: image, loading, error, reload } = useResource<ImageRecord>("/images/" + encodeURIComponent(imageId));
-  const videos = useResource<{ items: { id: string; prompt: string; durationSeconds: number; createdAt: string; contentUrl: string }[] }>("/images/" + encodeURIComponent(imageId) + "/videos");
+  const videos = useResource<{ soundEnabled?: boolean; recordedSoundEnabled?: boolean; items: SavedVideoRecord[] }>("/images/" + encodeURIComponent(imageId) + "/videos");
   const [action, setAction] = useState<ImageAction | null>(null);
   const [showMotion, setShowMotion] = useState(false);
   const [favoriteError, setFavoriteError] = useState("");
@@ -46,10 +68,10 @@ export default function ImageDetailPage({ imageId }: { imageId: string }) {
           {videos.loading && <p role="status">Đang tải ảnh động…</p>}
           {videos.error && <div className="detail-videos__state" role="alert"><p>Không tải được ảnh động. {videos.error}</p><button type="button" className="studio-button studio-button--subtle" onClick={videos.reload}>Thử lại</button></div>}
           {!videos.loading && !videos.error && !videos.data?.items.length && <div className="detail-videos__state"><Icon name="sparkles" size={22} /><p>Chưa có ảnh động nào từ ảnh này. Hãy bắt đầu bằng cách mô tả chuyển động bạn muốn.</p></div>}
-          {videos.data?.items.map(video => <article className="detail-video" key={video.id}>
-            <video controls playsInline preload="metadata" src={video.contentUrl} aria-label="Ảnh động đã tạo" />
-            <div><p><strong>Mô tả chuyển động</strong></p><p>{video.prompt}</p><p>{video.durationSeconds.toLocaleString("vi-VN")} giây · {new Date(video.createdAt).toLocaleString("vi-VN")}</p><a className="studio-button studio-button--subtle" href={video.contentUrl} download="flux-motion.mp4">Tải ảnh động</a></div>
-          </article>)}
+          {videos.data?.items.map(video => <SavedVideo key={video.id} video={video} imageId={imageId}
+            canGenerate={Boolean(videos.data?.soundEnabled)}
+            canAddSound={Boolean(videos.data?.soundEnabled || videos.data?.recordedSoundEnabled)}
+            onSaved={videos.reload} />)}
         </section>
         </div>
         <aside className="detail-info-panel">
