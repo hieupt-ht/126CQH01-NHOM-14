@@ -94,8 +94,8 @@ export function trellisGenerator(token: string): ModelGenerator {
       stage = "generate";
       const result = await client.predict("/generate_and_extract_glb", {
         image: preparedImage, multiimages: [], seed: Math.floor(Math.random() * 2 ** 31),
-        // Retain more geometry and texture detail while keeping GLBs suitable for mobile.
-        mesh_simplify: 0.90, texture_size: 1536,
+        // Space defaults. 0.90 / 1536 were tried but heavier extraction can exceed the Space's 120 s GPU limit.
+        mesh_simplify: 0.95, texture_size: 1024,
       });
       stage = "download";
       const glb = await downloadSpaceFile((result.data as unknown[])[2], token, MAX_MODEL_BYTES);
@@ -118,6 +118,11 @@ function quotaDetail(message: string): string {
   return duration + ` Thử lại sau ${time}.`;
 }
 
+/** Server log only: one short line with anything token-shaped removed. */
+function logSafe(message: string): string {
+  return message.replace(/hf_[A-Za-z0-9]+/g, "hf_***").replace(/\s+/g, " ").trim().slice(0, 240);
+}
+
 export function safeError(error: unknown): string {
   const providerError = error instanceof ModelProviderError ? error : undefined;
   const cause = providerError ? providerError.cause : error;
@@ -132,7 +137,7 @@ export function safeError(error: unknown): string {
   if (providerError) {
     const status = message.match(/model download HTTP ([1-5][0-9]{2})/)?.[1];
     const step = providerStages[providerError.stage];
-    console.warn("TRELLIS step failed", { stage: providerError.stage, ...(status ? { status } : {}) });
+    console.warn("TRELLIS step failed", { stage: providerError.stage, ...(status ? { status } : {}), cause: logSafe(message) });
     return step + " không thành công" + (status ? " (HTTP " + status + ")" : "") + "." +
       (providerError.stage === "generate" || providerError.stage === "download" ? " Lượt GPU có thể đã bị trừ." : "");
   }
