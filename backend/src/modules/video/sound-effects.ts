@@ -62,9 +62,9 @@ export async function addSoundEffects(apiKey: string, video: Buffer, prompt: str
       ? `volume=${musicGain}dB,volume=${options?.volume ?? 0.2},apad,atrim=duration=${duration},afade=t=in:d=${fade},afade=t=out:st=${duration - fade}:d=${fade}`
       : `${sceneTrack}adelay=${Math.round(start * 1000)}:all=1,apad,atrim=duration=${duration},afade=t=out:st=${duration - fade}:d=${fade}`;
     await ffmpeg("ffmpeg", ["-nostdin", "-v", "error", "-i", source, "-i", track, "-map", "0:v:0",
-      "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-af", filter, "-shortest", "-movflags", "+faststart", output],
+      "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-af", filter, "-movflags", "+faststart", output],
     { timeout: 45000, windowsHide: true });
-    return readFile(output);
+    return await readFile(output);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
