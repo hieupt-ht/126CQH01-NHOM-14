@@ -1,3 +1,5 @@
+import { useState } from "react";
+import type { VideoSummary } from "../../services/videos";
 import Icon from "../ui/Icon";
 import PrivateImage from "../library/PrivateImage";
 import MotionResult from "./MotionResult";
@@ -38,6 +40,9 @@ export default function TimelineEntry({ job, onFork, onMotion, forking }: {
   onMotion?(imageId: string, prompt: string): void;
   forking: boolean;
 }) {
+  const [addedVideos, setAddedVideos] = useState<VideoSummary[]>([]);
+  const savedVideos = job.videos ?? [];
+  const displayedVideos = [...savedVideos, ...addedVideos.filter(video => !savedVideos.some(savedVideo => savedVideo.id === video.id))];
   const statusLabel = statusLabels[job.status];
   const displayPrompt = job.prompt;
   const imageUrl = job.imageId ? "/api/v1/images/" + encodeURIComponent(job.imageId) : "";
@@ -117,7 +122,8 @@ export default function TimelineEntry({ job, onFork, onMotion, forking }: {
             </details>
           </div>
         )}
-        {saved && job.videos?.map((video) => <MotionResult key={video.id} video={video} />)}
+        {saved && displayedVideos.map((video) => <MotionResult key={video.id} video={video}
+          onVariantSaved={variant => setAddedVideos(current => current.some(item => item.id === variant.id) ? current : [...current, variant])} />)}
       </div>
     </li>
   );

@@ -1,0 +1,20 @@
+.delete-motion-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+}
+.delete-motion-dialog::backdrop { background: var(--bg-overlay); }
+.delete-motion-dialog h2 { margin: 0 0 10px; font-size: 1.2rem; }
+.delete-motion-dialog p { margin: 0 0 16px; line-height: 1.6; color: var(--text-secondary); }
+.delete-motion-dialog__error { color: var(--danger) !important; }
+.delete-motion-dialog__actions { display: flex !important; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.delete-motion-dialog__confirm { color: var(--danger); border: 1px solid var(--danger); background: var(--surface-secondary); }

@@ -11,7 +11,8 @@ export interface User {
   avatarPendingDeletion: StoredObject[];
   displayName: string;
   email: string;
-  passwordHash: string;
+  passwordHash?: string;
+  googleSubject?: string;
   status: UserStatus;
   activeGenerationId: Types.ObjectId | null;
   activeGenerationCount: number;
@@ -27,7 +28,8 @@ const userSchema = new Schema<User>(
   {
     displayName: { type: String, required: true, trim: true, minlength: 1, maxlength: 80 },
     email: { type: String, required: true, trim: true, lowercase: true },
-    passwordHash: { type: String, required: true, select: false },
+    passwordHash: { type: String, required(this: User) { return !this.googleSubject; }, select: false },
+    googleSubject: { type: String, select: false },
     status: { type: String, enum: USER_STATUSES, default: 'active', required: true },
     activeGenerationId: { type: Schema.Types.ObjectId, ref: 'Generation', default: null },
     activeGenerationCount: { type: Number, default: 0, min: 0, max: 3 },
@@ -61,6 +63,7 @@ const userSchema = new Schema<User>(
   },
 );
 
+userSchema.index({ googleSubject: 1 }, { unique: true, sparse: true, name: 'users_google_subject_unique' });
 userSchema.index({ email: 1 }, { unique: true, name: 'users_email_unique' });
 
 export const UserModel: mongoose.Model<User> = (mongoose.models.User as mongoose.Model<User> | undefined) ?? mongoose.model<User>('User', userSchema);

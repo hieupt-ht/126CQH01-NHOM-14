@@ -1,16 +1,37 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Brand from "../../components/dashboard/Brand";
 import Icon from "../../components/ui/Icon";
 import ArtworkMotion from "../../components/ui/ArtworkMotion";
 import ThemeToggle from "../../components/ui/ThemeToggle";
 import loginArtwork from "../../assets/auth/login-aurora.png";
 import "./LoginPage.css";
+import GoogleAccountButton, { type AuthOptions } from "../../components/ui/GoogleAccountButton";
+import PasswordRecovery from "./PasswordRecovery";
 import { api } from "../../services/api";
 import { UI_PREVIEW } from "../../services/uiPreview";
 import { sharedThreadPath, validShareToken } from "../../services/threadSharing";
 
 type LoginValues = { email: string; password: string };
 type LoginErrors = Partial<Record<keyof LoginValues, string>>;
+
+const REMEMBERED_EMAIL_KEY = "flux-studio:remembered-login-email";
+
+function readRememberedEmail() {
+  try {
+    return localStorage.getItem(REMEMBERED_EMAIL_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function rememberEmail(email: string) {
+  try {
+    if (email) localStorage.setItem(REMEMBERED_EMAIL_KEY, email);
+    else localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+  } catch {
+    // Storage can be disabled by the browser.
+  }
+}
 
 function validateLogin(values: LoginValues): LoginErrors {
   const errors: LoginErrors = {};
@@ -23,29 +44,54 @@ function validateLogin(values: LoginValues): LoginErrors {
 }
 
 export default function LoginPage() {
+  const [rememberedEmail] = useState(readRememberedEmail);
+  const [rememberAccount, setRememberAccount] = useState(Boolean(rememberedEmail));
   const [values, setValues] = useState<LoginValues>({
-    email: "",
+    email: rememberedEmail,
     password: "",
   });
   const [errors, setErrors] = useState<LoginErrors>({});
   const [showPassword, setShowPassword] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [options, setOptions] = useState<AuthOptions>();
+  const [recovering, setRecovering] = useState(false);
+  const closeRecovery = useCallback((resetEmail?: string) => {
+    if (resetEmail) setValues({ email: resetEmail, password: "" });
+    setErrors({});
+    setFeedback("");
+    setRecovering(false);
+  }, []);
+  useEffect(() => {
+    if (UI_PREVIEW) return;
+    const request = new AbortController();
+    void api<AuthOptions>("/auth/options", { signal: request.signal }).then(setOptions).catch(() => {});
+    return () => request.abort();
+  }, []);
   const emailInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = "Đăng nhập — FLUX STUDIO";
+    document.title = recovering ? "Đặt lại mật khẩu — FLUX STUDIO" : "Đăng nhập — FLUX STUDIO";
     return () => {
       document.title = previousTitle;
     };
-  }, []);
+  }, [recovering]);
 
   const updateField = (field: keyof LoginValues, value: string) => {
     setValues((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
     setFeedback("");
+  };
+
+  const completeLogin = (result: { welcome?: boolean }) => {
+      const destination = new URLSearchParams(window.location.hash.slice(1));
+      const sharedToken = destination.get("shared") ?? "";
+      const threadId = destination.get("thread") ?? "";
+      if (validShareToken(sharedToken)) window.location.assign(sharedThreadPath(sharedToken));
+      else if (/^[a-f0-9]{24}$/i.test(threadId)) window.location.assign("/app/create/" + threadId);
+      else window.location.assign(result.welcome ? "/app?welcome=1" : "/app");
   };
 
   const submitLogin = async (event: FormEvent<HTMLFormElement>) => {
@@ -69,12 +115,8 @@ export default function LoginPage() {
         method: "POST",
         body: JSON.stringify(values),
       });
-      const destination = new URLSearchParams(window.location.hash.slice(1));
-      const sharedToken = destination.get("shared") ?? "";
-      const threadId = destination.get("thread") ?? "";
-      if (validShareToken(sharedToken)) window.location.assign(sharedThreadPath(sharedToken));
-      else if (/^[a-f0-9]{24}$/i.test(threadId)) window.location.assign("/app/create/" + threadId);
-      else window.location.assign(result.welcome ? "/app?welcome=1" : "/app");
+      if (rememberAccount) rememberEmail(values.email.trim());
+      completeLogin(result);
     } catch (error) {
       setFeedback(
         error instanceof Error ? error.message : "Không thể đăng nhập.",
@@ -87,7 +129,7 @@ export default function LoginPage() {
   return (
     <main className="login-page login-page--compact-copy">
       <a className="login-skip-link" href="#login-form">
-        {"Chuyển đến form đăng nhập"}
+        {recovering ? "Chuyển đến form đặt lại mật khẩu" : "Chuyển đến form đăng nhập"}
       </a>
 
       <section
@@ -129,14 +171,28 @@ export default function LoginPage() {
 
         <div className="login-card">
           <header className="login-heading">
-            <h1 id="login-title">Đăng nhập</h1>
-            <p>
+            <h1 id="login-title">{recovering ? "Đặt lại mật khẩu" : "Đăng nhập"}</h1>
+            {!recovering && <p>
               {UI_PREVIEW
                 ? "Dùng email mẫu và mật khẩu giả để xem thử giao diện."
                 : "Tiếp tục tạo ảnh và xem lại tác phẩm đã lưu."}
-            </p>
+            </p>}
           </header>
 
+          {recovering ? <PasswordRecovery initialEmail={values.email} recoveryEnabled={options?.recoveryEnabled} onClose={closeRecovery} /> : <>
+          <div className="login-google">
+            {options?.googleClientId ? (
+              <GoogleAccountButton mode="login" clientId={options.googleClientId} onComplete={completeLogin} />
+            ) : (
+              <>
+                <button type="button" className="studio-button studio-button--subtle login-google__unavailable" disabled>
+                  Tiếp tục với Google
+                </button>
+                {options && <p role="status">Đăng nhập Google hiện chưa khả dụng.</p>}
+              </>
+            )}
+            <div className="login-google__divider"><span>hoặc đăng nhập bằng email</span></div>
+          </div>
           <form
             className="login-form"
             id="login-form"
@@ -227,6 +283,20 @@ export default function LoginPage() {
               )}
             </div>
 
+            <div className="login-form__options">
+              <label className="login-remember">
+                <input type="checkbox" checked={rememberAccount} disabled={isSubmitting}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setRememberAccount(checked);
+                    if (!checked) rememberEmail("");
+                  }} />
+                Ghi nhớ tài khoản
+              </label>
+              <button type="button" className="login-text-action" disabled={isSubmitting}
+                onClick={() => setRecovering(true)}>Quên mật khẩu?</button>
+            </div>
+
             <button
               className="login-submit"
               type="submit"
@@ -250,7 +320,7 @@ export default function LoginPage() {
               {"Đăng ký"}
             </a>
           </div>
-
+          </>}
         </div>
       </section>
     </main>

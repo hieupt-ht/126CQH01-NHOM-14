@@ -45,12 +45,18 @@ export async function startServer(config: AppConfig = validateEnv()): Promise<Se
         : undefined,
       config.promptTranslationEnabled) : undefined;
     const videoStorage = hasStorage ? new VideoStorage(getCloudinaryClient(), config.storageNamespace, config.cloudinaryTimeoutMs) : undefined;
-    // Tạo 3D can use its own Hugging Face account so it does not share ZeroGPU quota with motion video.
     const model3dToken = config.huggingFaceToken3d ?? config.huggingFaceToken;
-    const models = storage ? new ModelService(registry, config.imageStorageDir, config.jwtSecret, model3dToken ? trellisGenerator(model3dToken) : undefined) : undefined;
-    const server = createApp(config, { models, video: config.geminiVideoKey && storage ? new VideoExperiment(config.geminiVideoKey, config.geminiVideoModel, registry, config.huggingFaceToken, videoStorage) : undefined, generations: config.generationEnabled ? generations : undefined, avatars: storage ? new AvatarService(storage, registry) : undefined, registry, userLimit: config.dailyUserLimit, appLimit: config.dailyAppLimit }).listen(config.port, '0.0.0.0');
+    const models = storage
+      ? new ModelService(registry, config.imageStorageDir, config.jwtSecret, model3dToken ? trellisGenerator(model3dToken) : undefined)
+      : undefined;
+    const video = config.geminiVideoKey && storage
+      ? new VideoExperiment(config.geminiVideoKey, config.geminiVideoModel, registry, config.huggingFaceToken, videoStorage, undefined, config.elevenLabsApiKey, undefined,
+        { user: config.dailySoundUserLimit, app: config.dailySoundAppLimit })
+      : undefined;
+    const server = createApp(config, { models, video, generations: config.generationEnabled ? generations : undefined, avatars: storage ? new AvatarService(storage, registry) : undefined, registry, userLimit: config.dailyUserLimit, appLimit: config.dailyAppLimit }).listen(config.port, '0.0.0.0');
     if (generations) { workers.set(server, generations); generations.start(); }
     await once(server, 'listening');
+    void video?.recoverSavedVideos().catch(() => console.warn("Video storage recovery could not complete."));
     console.info(`Backend listening on port ${config.port}.`);
     return server;
   } catch (error) {
