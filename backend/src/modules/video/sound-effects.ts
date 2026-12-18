@@ -54,16 +54,20 @@ export async function addSoundEffects(apiKey: string, video: Buffer, prompt: str
         throw new AppError(422, "MUSIC_TOO_QUIET", "Bản nhạc nhận được gần như im lặng. Hãy đổi gợi ý và thử lại.");
       musicGain = Math.min(-18 - mean, -1 - peak, 36);
     }
-    // A short animal recording can repeat with a natural pause so the rest of the clip does not become silent.
-    const sceneTrack = recordedMeow
-      ? "aresample=44100,apad=whole_dur=1.55,atrim=duration=1.55,aloop=loop=-1:size=68355,"
-      : "";
+    const fadeOut = `afade=t=out:st=${duration - fade}:d=${fade}`;
+    const trim = `apad,atrim=duration=${duration},${fadeOut}`;
+    const delay = Math.round(start * 1000);
+    const sceneFilter = recordedMeow && start + 1.55 < duration
+      ? `[1:a:0]aresample=44100,asetpts=N/SR/TB,asplit=2[first][second];` +
+        `[first]adelay=${delay}:all=1[a];[second]adelay=${delay + 1550}:all=1[b];` +
+        `[a][b]amix=inputs=2:normalize=0,${trim}[sound]`
+      : `[1:a:0]aresample=44100,asetpts=N/SR/TB,adelay=${delay}:all=1,${trim}[sound]`;
     const filter = music
-      ? `volume=${musicGain}dB,volume=${options?.volume ?? 0.2},apad,atrim=duration=${duration},afade=t=in:d=${fade},afade=t=out:st=${duration - fade}:d=${fade}`
-      : `${sceneTrack}adelay=${Math.round(start * 1000)}:all=1,apad,atrim=duration=${duration},afade=t=out:st=${duration - fade}:d=${fade}`;
-    await ffmpeg("ffmpeg", ["-nostdin", "-v", "error", "-i", source, "-i", track, "-map", "0:v:0",
-      "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-af", filter, "-movflags", "+faststart", output],
-    { timeout: 45000, windowsHide: true });
+      ? `[1:a:0]volume=${musicGain}dB,volume=${options?.volume ?? 0.2},afade=t=in:d=${fade},${trim}[sound]`
+      : sceneFilter;
+    await ffmpeg("ffmpeg", ["-nostdin", "-v", "error", "-i", source, "-i", track,
+      "-filter_complex", filter, "-map", "0:v:0", "-map", "[sound]", "-c:v", "copy",
+      "-c:a", "aac", "-movflags", "+faststart", output], { timeout: 45000, windowsHide: true });
     return await readFile(output);
   } finally {
     await rm(folder, { recursive: true, force: true });
