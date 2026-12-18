@@ -165,3 +165,11 @@
 
 .create-submit-hint { margin-inline-start: auto; color: var(--text-secondary); font-size: 0.75rem; }
 .create-submit-hint + .create-compose-submit { margin-inline-start: 0; }
+
+@media (max-width: 640px) {
+  .motion-dialog { width: calc(100% - 20px); max-height: calc(100dvh - 20px); padding: 14px; }
+  .motion-studio__preview { padding: 10px; }
+  .motion-studio__stage { min-height: 0; padding-block: 6px; }
+  .motion-studio__art, .motion-studio__frame { max-height: min(30dvh, 220px); }
+  .motion-dialog .motion-ai__field textarea { font-size: 1rem; }
+}
