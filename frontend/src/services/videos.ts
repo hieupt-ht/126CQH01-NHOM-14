@@ -41,6 +41,13 @@ export async function startVideo(imageId: string, prompt: string, durationSecond
   });
 }
 
+export function retryVideo(imageId: string, id: string) {
+  return api<VideoState>(
+    `/images/${encodeURIComponent(imageId)}/video-experiment/${encodeURIComponent(id)}/retry`,
+    { method: "POST", body: "{}" },
+  );
+}
+
 /**
  * Reads the status every 2 seconds until it leaves `processing`, the signal aborts, or the
  * poll budget runs out (then `needs_review`, because the request may already have used quota).
@@ -69,7 +76,7 @@ export async function pollVideo(id: string, signal: AbortSignal, onProgress?: (s
     } catch (reason) {
       if (signal.aborted) return { status: "processing" };
       if (reason instanceof ApiError && reason.code !== "NETWORK_ERROR" && reason.status < 500) {
-        return { status: "failed", message: reason.message };
+        return { status: "needs_review", message: reason.message };
       }
     }
   }

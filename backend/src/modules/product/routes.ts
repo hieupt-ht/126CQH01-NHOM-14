@@ -169,6 +169,13 @@ export function createProductRouter(
     const image = await ownedImage(request.params.id, response);
     response.status(202).json({ success: true, data: await dependencies.video.create(String(owner(response)), key, image, input.prompt, input.durationSeconds, input.soundPrompt) });
   });
+  router.post("/images/:id/video-experiment/:videoId/retry", async (request, response) => {
+    if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình ảnh động.");
+    const id = parseInput(z.string().regex(/^[a-f0-9]{64}$/), request.params.videoId);
+    parseInput(z.object({}).strict(), request.body);
+    const image = await ownedImage(request.params.id, response);
+    response.status(202).json({ success: true, data: await dependencies.video.retry(String(owner(response)), id, image) });
+  });
   router.get("/images/:id/videos", async (request, response) => {
     if (!dependencies.video) throw new AppError(503, "VIDEO_NOT_CONFIGURED", "Chưa cấu hình ảnh động trong backend.");
     const image = await ownedImage(request.params.id, response);

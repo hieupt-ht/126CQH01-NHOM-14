@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import Icon from "../ui/Icon";
 import VideoSoundForm from "../../pages/detail/VideoSoundForm";
 import DeleteMotionButton from "./DeleteMotionButton";
-import { api } from "../../services/api";
-import { pollVideo, videoContentUrl, type VideoState, type VideoSummary } from "../../services/videos";
+import { api, ApiError } from "../../services/api";
+import { pollVideo, retryVideo, videoContentUrl, type VideoState, type VideoSummary } from "../../services/videos";
 
 const secondsFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 
 /** One motion video under its source image. A `processing` video keeps reading its status. */
 export default function MotionResult({ video, onVariantSaved }: { video: VideoSummary; onVariantSaved: (variant: VideoSummary) => void }) {
   const [state, setState] = useState<VideoState>({ status: video.status, message: video.message });
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [retryStartedAt, setRetryStartedAt] = useState<number>();
   const [elapsed, setElapsed] = useState(0);
   const [deleted, setDeleted] = useState(false);
   const player = useRef<HTMLVideoElement>(null);
@@ -35,7 +38,11 @@ export default function MotionResult({ video, onVariantSaved }: { video: VideoSu
   }, [video.imageId, state.status]);
 
   useEffect(() => {
-    if (video.status !== "processing") { setState({ status: video.status, message: video.message }); return; }
+    setState({ status: video.status, message: video.message });
+  }, [video.status, video.message]);
+
+  useEffect(() => {
+    if (!processing) return;
     const controller = new AbortController();
     void pollVideo(video.id, controller.signal, setState).then((next) => {
       if (controller.signal.aborted) return;
@@ -43,19 +50,45 @@ export default function MotionResult({ video, onVariantSaved }: { video: VideoSu
         variantSaved.current({ ...video, id: next.contentId, sourceVideoId: video.id,
           status: "succeeded", contentUrl: videoContentUrl(next.contentId), message: undefined });
       }
-      setState({ status: next.status, message: next.message });
+      setState(next);
     });
     return () => controller.abort();
-  }, [video]);
+  }, [processing, video]);
+
+  async function updateJob(retry: boolean) {
+    if (actionBusy) return;
+    setActionBusy(true);
+    setActionError("");
+    try {
+      const next = retry
+        ? await retryVideo(video.imageId, video.id)
+        : await api<VideoState>(`/video-experiment/${encodeURIComponent(video.id)}`);
+      if (retry) setRetryStartedAt(Date.now());
+      if (next.status === "succeeded" && next.contentId && next.contentId !== video.id) {
+        variantSaved.current({ ...video, id: next.contentId, sourceVideoId: video.id,
+          status: "succeeded", contentUrl: videoContentUrl(next.contentId), message: undefined });
+      }
+      setState(next);
+    } catch (error) {
+      if (retry && (!(error instanceof ApiError) || error.code === "NETWORK_ERROR" ||
+        error.code === "VIDEO_RETRY_UNAVAILABLE" || error.status >= 500)) {
+        setState({ status: "needs_review", message: "Chưa xác nhận được trạng thái. Hãy kiểm tra trước khi thử lại." });
+      } else {
+        setActionError(error instanceof Error ? error.message : "Không thể kiểm tra trạng thái lúc này.");
+      }
+    } finally {
+      setActionBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!processing) return;
-    const started = Date.parse(video.createdAt) || Date.now();
+    const started = retryStartedAt ?? (Date.parse(video.createdAt) || Date.now());
     const tick = () => setElapsed(Math.max(0, Math.floor((Date.now() - started) / 1000)));
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, [processing, video.createdAt]);
+  }, [processing, retryStartedAt, video.createdAt]);
 
   // A `temporary` video failed to save but stays downloadable from the server for 30 minutes.
   const temporary = state.status === "temporary";
@@ -78,6 +111,13 @@ export default function MotionResult({ video, onVariantSaved }: { video: VideoSu
                 ? "Yêu cầu không hoàn tất."
                 : "Chưa xác định được kết quả. Không tự động tạo lại; kiểm tra quota trước khi thử lại.")}</span></>
           )}
+          {!video.sourceVideoId && (state.status === "failed" || state.status === "needs_review") && (
+            <button type="button" className="studio-button studio-button--subtle" disabled={actionBusy}
+              onClick={() => void updateJob(state.status === "failed")}>
+              {actionBusy ? "Đang xử lý…" : state.status === "failed" ? "Thử lại" : "Kiểm tra trạng thái"}
+            </button>
+          )}
+          {actionError && <span role="alert">{actionError}</span>}
         </div>
       )}
       {(temporary || (url && state.message)) && <p className="chat-motion__warning" role="alert"><Icon name="info" size={14} />
@@ -87,7 +127,7 @@ export default function MotionResult({ video, onVariantSaved }: { video: VideoSu
         <span className="chat-motion__prompt" title={video.prompt}>{video.prompt}</span>
         {url && <a className="studio-button studio-button--subtle chat-motion__download" href={url} download="flux-motion.mp4">
           <Icon name="arrow" size={14} />Tải MP4</a>}
-        {!processing && <DeleteMotionButton videoId={video.id}
+        {!processing && !actionBusy && <DeleteMotionButton videoId={video.id}
           hasVariants={!video.sourceVideoId} onDeleted={() => setDeleted(true)} />}
       </figcaption>
       {state.status === "succeeded" && !video.sourceVideoId && (soundOptions?.soundEnabled || soundOptions?.recordedSoundEnabled) &&

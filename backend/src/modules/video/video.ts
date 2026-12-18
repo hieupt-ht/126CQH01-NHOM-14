@@ -18,6 +18,7 @@ const schema = new mongoose.Schema({
   deletionRequested: Boolean,
   soundRevision: Number,
   autoSoundId: String,
+  retrySoundPrompt: String,
   autoSoundError: String,
   imageId: String, prompt: String, durationSeconds: Number, bytes: Number,
 }, { collection: "video_experiment_receipts", versionKey: false });
@@ -228,12 +229,36 @@ export class VideoExperiment {
     if (this.active) throw new AppError(429, "VIDEO_BUSY", "Đang có video được tạo. Vui lòng chờ hoàn tất.");
     this.active = true;
     try {
-      try { await Receipt.create({ _id: id, userId, payloadHash, status: "processing", imageId: String(image._id), prompt, durationSeconds, autoSoundId }); }
+      try { await Receipt.create({ _id: id, userId, payloadHash, status: "processing", imageId: String(image._id), prompt, durationSeconds, autoSoundId, retrySoundPrompt: soundPrompt }); }
       catch (e) { if ((e as {code?: number}).code === 11000) throw new AppError(409, "VIDEO_DUPLICATE", "Yêu cầu đã được tiếp nhận; không tự gửi lại."); throw e; }
       this.results.set(id, { status: "processing", expiresAt: Date.now() + 30 * 60_000 });
       void this.run(id, image, prompt, durationSeconds, soundKey, soundPrompt);
       return { id, status: "processing" };
     } catch (error) { this.active = false; throw error; }
+  }
+  async retry(userId: string, id: string, image: ImageDocument) {
+    if (!this.huggingFaceToken) throw new AppError(503, "WAN_NOT_CONFIGURED", "Chưa cấu hình Hugging Face token trong backend.");
+    if (this.active) throw new AppError(429, "VIDEO_BUSY", "Đang có video được tạo. Vui lòng chờ hoàn tất.");
+    this.active = true;
+    try {
+      // Only a source-read failure is persisted as failed for an original video.
+      const filter = { _id: id, userId, imageId: String(image._id), status: "failed",
+        sourceVideoId: { $exists: false }, deletionRequested: { $ne: true } };
+      const receipt = await Receipt.findOne(filter).lean();
+      if (!receipt?.prompt) throw new AppError(409, "VIDEO_RETRY_UNAVAILABLE", "Không thể thử lại tác vụ này. Hãy kiểm tra trạng thái.");
+      const soundPrompt = receipt.retrySoundPrompt ?? undefined;
+      const updated = await Receipt.updateOne(filter, {
+        $set: { status: "processing" },
+        ...(!soundPrompt ? { $unset: { autoSoundId: 1 } } : {}),
+      });
+      if (!updated.modifiedCount) throw new AppError(409, "VIDEO_RETRY_UNAVAILABLE", "Không thể thử lại tác vụ này. Hãy kiểm tra trạng thái.");
+      this.results.set(id, { status: "processing", expiresAt: Date.now() + 30 * 60_000 });
+      void this.run(id, image, receipt.prompt, receipt.durationSeconds ?? 3.5, "auto:" + id, soundPrompt);
+      return { id, status: "processing" };
+    } catch (error) {
+      this.active = false;
+      throw error;
+    }
   }
   private async run(id: string, image: ImageDocument, prompt: string, durationSeconds: number, soundKey: string, soundPrompt?: string) {
     let dispatched = false;
@@ -264,16 +289,16 @@ export class VideoExperiment {
         await Receipt.updateOne({ _id: id }, { $set: { autoSoundError } }).catch(() => undefined);
       }
     }
-    this.results.set(id, result);
     if (result.status !== "succeeded") await Receipt.updateOne({ _id: id, status: "processing" }, { $set: { status: result.status === "temporary" ? "needs_review" : result.status } }).catch(() => undefined);
+    this.results.set(id, result);
     this.active = false;
-    const timer = setTimeout(() => this.results.delete(id), 30 * 60_000); timer.unref();
+    const timer = setTimeout(() => { if (this.results.get(id) === result) this.results.delete(id); }, 30 * 60_000); timer.unref();
   }
   private state(id: string, saved: string, hasStoredVideo: boolean) {
     const current = this.results.get(id);
     if (current && current.expiresAt > Date.now()) return { status: current.status, message: current.message };
     if (saved === "succeeded" && hasStoredVideo) return { status: "succeeded", message: undefined };
-    if (saved === "failed") return { status: "failed", message: "Không tạo được ảnh động." };
+    if (saved === "failed") return { status: "failed", message: "Không đọc được ảnh nguồn. Chưa gửi yêu cầu tới Hugging Face." };
     return { status: "needs_review", message: saved === "succeeded" ? "Video tạm đã hết hạn hoặc máy chủ đã khởi động lại." : "Không xác định được kết quả sau khi máy chủ khởi động lại; kiểm tra trước khi tạo lại." };
   }
   async recoverSavedVideos() {

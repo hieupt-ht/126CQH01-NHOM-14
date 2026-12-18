@@ -88,5 +88,38 @@ test("video persists and stays owner scoped after the service restarts", { timeo
     assert.ok(!(await withSound.listForImages(owner, [imageId])).get(imageId)?.some(video => video.id === job.id));
     await withSound.remove(owner, job.id);
 
+    let sourceAvailable = false;
+    const retryRegistry = { forObject: () => ({ openRead: async () => {
+      if (!sourceAvailable) throw new Error("mock storage unavailable");
+      return Readable.from([Buffer.from("source")]);
+    } }) } as unknown as StorageRegistry;
+    const retryService = new VideoExperiment("key", "model", retryRegistry, "hf_test", storage,
+      async (_token, _source, _mime, prompt, _connect, _download, seconds) => {
+        calls++;
+        assert.equal(prompt, "Ông già Noel gật đầu");
+        assert.equal(seconds, 5);
+        return bytes;
+      });
+    const beforeRetry = calls;
+    const original = await retryService.create(owner, "test-source-retry-key", image, "Ông già Noel gật đầu", 5);
+    const waitForRetry = async () => {
+      for (let i = 0; i < 100; i++) {
+        const result = await retryService.get(owner, original.id);
+        if (result.status !== "processing") return result;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      assert.fail("Retry did not finish");
+    };
+    assert.equal((await waitForRetry()).status, "failed");
+    assert.equal(calls, beforeRetry);
+    await assert.rejects(retryService.retry(other, original.id, image), /Không thể thử lại/);
+    await assert.rejects(retryService.retry(owner, original.id, { ...image, _id: job.id } as unknown as ImageDocument), /Không thể thử lại/);
+    sourceAvailable = true;
+    const attempts = await Promise.allSettled([retryService.retry(owner, original.id, image), retryService.retry(owner, original.id, image)]);
+    assert.deepEqual(attempts.filter(result => result.status === "fulfilled").map(result => result.value.id), [original.id]);
+    assert.equal((await waitForRetry()).status, "succeeded");
+    assert.equal(calls, beforeRetry + 1);
+    await assert.rejects(retryService.retry(owner, original.id, image), /Không thể thử lại/);
+
   } finally { await mongoose.disconnect(); await repl.stop(); }
 });
