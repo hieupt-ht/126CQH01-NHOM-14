@@ -33,13 +33,19 @@ test("sound effects adapter muxes a mock audio response into MP4", { skip: !ffmp
   assert.deepEqual(streams.map((stream: { codec_type: string }) => stream.codec_type), ["video", "audio"]);
   assert.ok(Math.abs(Number(streams[0].duration) - Number(streams[1].duration)) < 0.1);
 
-  const recorded = await addSoundEffects("", video, "Tiếng mèo kêu tự nhiên", 1,
+  const longerVideo = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i",
+    "color=s=64x64:d=4.5", "-c:v", "mpeg4", "-movflags", "frag_keyframe+empty_moov", "-f", "mp4", "pipe:1"]);
+  const recorded = await addSoundEffects("", longerVideo, "Tiếng mèo kêu tự nhiên", 4.5,
     async () => { assert.fail("The recording should not call ElevenLabs"); },
     { kind: "scene", startSeconds: 0.4 });
   const folder = mkdtempSync(join(tmpdir(), "flux-sound-test-"));
   try {
     const path = join(folder, "recorded.mp4");
     writeFileSync(path, recorded);
+    const recordedStreams = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries",
+      "stream=codec_type,duration", "-of", "json", path], { encoding: "utf8" })).streams;
+    assert.deepEqual(recordedStreams.map((stream: { codec_type: string }) => stream.codec_type), ["video", "audio"]);
+    assert.ok(Math.abs(Number(recordedStreams[0].duration) - Number(recordedStreams[1].duration)) < 0.1, JSON.stringify(recordedStreams));
     const initialSound = execFileSync("ffmpeg", ["-v", "error", "-i", path, "-map", "0:a:0",
       "-t", "0.25", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"]);
     assert.equal(initialSound.length, 4000);
