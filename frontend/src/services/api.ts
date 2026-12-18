@@ -22,7 +22,7 @@ export async function api<T>(
   const method = options.method ?? "GET";
   if (
     !["GET", "HEAD"].includes(method) &&
-    !["/auth/login", "/auth/register"].includes(path) &&
+    !["/auth/login", "/auth/register", "/auth/google/login", "/auth/google/challenge", "/auth/password/forgot", "/auth/password/reset"].includes(path) &&
     !csrfToken
   ) {
     const result = await api<{ csrfToken: string }>("/auth/csrf", { signal });

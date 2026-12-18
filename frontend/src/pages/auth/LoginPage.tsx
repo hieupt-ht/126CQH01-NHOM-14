@@ -5,6 +5,8 @@ import ArtworkMotion from "../../components/ui/ArtworkMotion";
 import ThemeToggle from "../../components/ui/ThemeToggle";
 import loginArtwork from "../../assets/auth/login-aurora.png";
 import "./LoginPage.css";
+import GoogleAccountButton, { type AuthOptions } from "../../components/ui/GoogleAccountButton";
+import PasswordRecovery from "./PasswordRecovery";
 import { api } from "../../services/api";
 import { UI_PREVIEW } from "../../services/uiPreview";
 import { sharedThreadPath, validShareToken } from "../../services/threadSharing";
@@ -31,6 +33,14 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [options, setOptions] = useState<AuthOptions>();
+  const [recovering, setRecovering] = useState(false);
+  useEffect(() => {
+    if (UI_PREVIEW) return;
+    const request = new AbortController();
+    void api<AuthOptions>("/auth/options", { signal: request.signal }).then(setOptions).catch(() => {});
+    return () => request.abort();
+  }, []);
   const emailInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
 
@@ -46,6 +56,15 @@ export default function LoginPage() {
     setValues((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
     setFeedback("");
+  };
+
+  const completeLogin = (result: { welcome?: boolean }) => {
+      const destination = new URLSearchParams(window.location.hash.slice(1));
+      const sharedToken = destination.get("shared") ?? "";
+      const threadId = destination.get("thread") ?? "";
+      if (validShareToken(sharedToken)) window.location.assign(sharedThreadPath(sharedToken));
+      else if (/^[a-f0-9]{24}$/i.test(threadId)) window.location.assign("/app/create/" + threadId);
+      else window.location.assign(result.welcome ? "/app?welcome=1" : "/app");
   };
 
   const submitLogin = async (event: FormEvent<HTMLFormElement>) => {
@@ -69,12 +88,7 @@ export default function LoginPage() {
         method: "POST",
         body: JSON.stringify(values),
       });
-      const destination = new URLSearchParams(window.location.hash.slice(1));
-      const sharedToken = destination.get("shared") ?? "";
-      const threadId = destination.get("thread") ?? "";
-      if (validShareToken(sharedToken)) window.location.assign(sharedThreadPath(sharedToken));
-      else if (/^[a-f0-9]{24}$/i.test(threadId)) window.location.assign("/app/create/" + threadId);
-      else window.location.assign(result.welcome ? "/app?welcome=1" : "/app");
+      completeLogin(result);
     } catch (error) {
       setFeedback(
         error instanceof Error ? error.message : "Không thể đăng nhập.",
@@ -137,6 +151,7 @@ export default function LoginPage() {
             </p>
           </header>
 
+          {recovering ? <PasswordRecovery initialEmail={values.email} onClose={() => setRecovering(false)} /> : <>
           <form
             className="login-form"
             id="login-form"
@@ -244,6 +259,9 @@ export default function LoginPage() {
             )}
           </form>
 
+          {options?.recoveryEnabled && <button type="button" className="studio-button studio-button--subtle" onClick={() => setRecovering(true)}>Quên mật khẩu?</button>}
+          {options?.googleClientId && <GoogleAccountButton mode="login" clientId={options.googleClientId} onComplete={completeLogin} />}
+          </>}
           <div className="login-register">
             <span>Chưa có tài khoản?</span>
             <a className="login-register__upcoming" href="/register">

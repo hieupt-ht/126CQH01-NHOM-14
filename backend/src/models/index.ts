@@ -1,3 +1,4 @@
+import { PasswordResetModel } from './password-reset.model.js';
 import { DailyUsageModel } from './daily-usage.model.js';
 import { GenerationModel } from './generation.model.js';
 import { ImageModel } from './image.model.js';
@@ -11,6 +12,7 @@ export { DailyUsageModel, GenerationModel, ImageModel, SessionModel, ThreadModel
 export async function createDeclaredIndexes(): Promise<void> {
   await Promise.all([
     UserModel.createIndexes(),
+    PasswordResetModel.createIndexes(),
     SessionModel.createIndexes(),
     GenerationModel.createIndexes(),
     ImageModel.createIndexes(),

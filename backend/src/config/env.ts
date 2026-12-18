@@ -16,6 +16,10 @@ export interface AppConfig {
   mongodbServerSelectionTimeoutMs: number;
   frontendOrigin: string;
   jwtSecret: string;
+  googleClientId?: string;
+  recoveryGmailAddress?: string;
+  recoveryGmailAppPassword?: string;
+  elevenLabsApiKey?: string;
   mongooseAutoIndex: boolean;
   sessionCookieName: string;
   sessionTtlDays: number;
@@ -154,6 +158,10 @@ export function validateEnv(source: EnvSource = process.env): AppConfig {
     mongodbServerSelectionTimeoutMs: readInteger(source, 'MONGODB_SERVER_SELECTION_TIMEOUT_MS', 5000, 100, 120000),
     frontendOrigin: readOrigin(source),
     jwtSecret,
+    googleClientId: source.GOOGLE_CLIENT_ID?.trim() || undefined,
+    recoveryGmailAddress: source.RECOVERY_GMAIL_ADDRESS?.trim() || undefined,
+    recoveryGmailAppPassword: source.RECOVERY_GMAIL_APP_PASSWORD?.replace(/\s/g, "") || undefined,
+    elevenLabsApiKey: source.ELEVENLABS_API_KEY?.trim() || undefined,
     mongooseAutoIndex: readBoolean(source, 'MONGOOSE_AUTO_INDEX', nodeEnv !== 'production'),
     sessionCookieName: cookieName,
     sessionTtlDays: readInteger(source, 'SESSION_TTL_DAYS', 7, 1, 365),

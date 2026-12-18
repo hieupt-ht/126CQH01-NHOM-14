@@ -1,3 +1,4 @@
+import GoogleAccountButton, { type AuthOptions } from "../../components/ui/GoogleAccountButton";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import Icon from "../../components/ui/Icon";
@@ -127,6 +128,14 @@ export default function AccountSettingsPage() {
   const [submitted, setSubmitted] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [saveMessage, setSaveMessage] = useState("");
+  const [options, setOptions] = useState<AuthOptions>();
+  const [linking, setLinking] = useState(false);
+  const [linked, setLinked] = useState(false);
+  useEffect(() => {
+    const request = new AbortController();
+    void api<AuthOptions>("/auth/options", { signal: request.signal }).then(setOptions).catch(() => {});
+    return () => request.abort();
+  }, []);
   const [editing, setEditing] = useState(false);
   const [profileRefreshKey, setProfileRefreshKey] = useState(0);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -282,6 +291,11 @@ export default function AccountSettingsPage() {
                 <Icon name="settings" size={17} />
               </span>
             </div>
+            {options?.googleClientId && <div>
+              {linked ? <p role="status">Đã liên kết tài khoản Google.</p> : linking ?
+                <GoogleAccountButton mode="link" clientId={options.googleClientId} onComplete={() => setLinked(true)} /> :
+                <button type="button" className="studio-button studio-button--subtle" onClick={() => setLinking(true)}>Liên kết Google</button>}
+            </div>}
             <p className="settings-card__description">
               Cập nhật tên hiển thị và xem thông tin tài khoản.
             </p>

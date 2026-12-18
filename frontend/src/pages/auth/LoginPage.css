@@ -243,3 +243,20 @@
 @media (max-width: 767px) {
   .login-page--compact-copy .login-showcase__story h2 { margin: 0; max-width: none; font-size: clamp(1.5rem, 6.3750vw, 2.125rem); }
 }
+
+.recovery-panel, .recovery-form {
+  display: grid;
+  gap: 0.85rem;
+}
+.recovery-form label {
+  display: grid;
+  gap: 0.35rem;
+}
+.recovery-form input {
+  width: 100%;
+  padding: 0.7rem;
+  color: var(--text-primary);
+  background: var(--surface-input);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+}
